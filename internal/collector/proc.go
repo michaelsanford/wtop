@@ -154,6 +154,30 @@ func collectProcsFallback() ([]ProcSnapshot, error) {
 	return snaps, nil
 }
 
+// dropRecycledParents clears the PPID of every process whose recorded parent was
+// created after it.  Windows stores only the parent's PID at creation time, so
+// once the real parent exits and the number is reused, the edge points at an
+// unrelated, younger process — which put processes under the wrong parent in
+// tree view and let the self-chain walk climb into a stranger's ancestry.  A
+// parent cannot be younger than its child, so that ordering is proof of reuse.
+// The same check Process Explorer uses.  Processes with no CreateTime (the
+// portable path, the Idle process) are left alone.
+func dropRecycledParents(procs []ProcSnapshot) {
+	created := make(map[int32]int64, len(procs))
+	for _, p := range procs {
+		created[p.PID] = p.CreateTime
+	}
+	for i := range procs {
+		p := &procs[i]
+		if p.PPID == 0 || p.CreateTime == 0 {
+			continue
+		}
+		if pc, ok := created[p.PPID]; ok && pc > p.CreateTime {
+			p.PPID = 0
+		}
+	}
+}
+
 // chainStopNames are the session roots the self-chain walk refuses to climb past.
 // Nearly every interactive process descends from explorer.exe and every service
 // from services.exe, so including them would mark a near-universal ancestor and

@@ -256,3 +256,25 @@ func TestIORate_PIDReuseDoesNotProduceAbsurdRate(t *testing.T) {
 		t.Errorf("recycled PID produced %g B/s; the delta was not clamped", got)
 	}
 }
+
+func TestDropRecycledParents(t *testing.T) {
+	procs := []ProcSnapshot{
+		{PID: 10, PPID: 0, CreateTime: 100},  // root
+		{PID: 20, PPID: 10, CreateTime: 200}, // genuine child of 10
+		{PID: 30, PPID: 40, CreateTime: 300}, // 40 is younger: recycled PID
+		{PID: 40, PPID: 10, CreateTime: 400},
+		{PID: 50, PPID: 99, CreateTime: 500}, // parent absent: left alone
+		{PID: 60, PPID: 40, CreateTime: 0},   // no create time: left alone
+	}
+	dropRecycledParents(procs)
+	got := map[int32]int32{}
+	for _, p := range procs {
+		got[p.PID] = p.PPID
+	}
+	want := map[int32]int32{10: 0, 20: 10, 30: 0, 40: 10, 50: 99, 60: 40}
+	for pid, ppid := range want {
+		if got[pid] != ppid {
+			t.Errorf("PID %d: PPID %d, want %d", pid, got[pid], ppid)
+		}
+	}
+}
