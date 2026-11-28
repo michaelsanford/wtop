@@ -72,8 +72,8 @@ func TestSearchKey_SurvivesAnEmptySnapshot(t *testing.T) {
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	mm := updated.(Model)
 	updated, _ = mm.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
-	if updated.(Model).lastErr != nil {
-		t.Errorf("[?] with no rows set an error: %v", updated.(Model).lastErr)
+	if mm := updated.(Model); mm.lastErr != nil || mm.flash != "" {
+		t.Errorf("[?] with no rows set an error: %v %q", mm.lastErr, mm.flash)
 	}
 }
 
