@@ -157,6 +157,7 @@ Every release includes:
 - **CycloneDX SBOM** (`wtop-vX.Y.Z-sbom.cdx.json`) — full dependency inventory
 - **Cosign bundle** (`*.bundle`) — keyless signature via Sigstore
 - **GitHub build provenance attestation** — verifiable via `gh attestation verify`
+- **`SHA256SUMS`** — checksums of every asset, including the zip, with its own provenance attestation
 
 Verify a release binary:
 

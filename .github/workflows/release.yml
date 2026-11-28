@@ -146,6 +146,23 @@ jobs:
         with:
           subject-path: wtop-${{ github.ref_name }}-sbom.cdx.json
 
+      # Provenance on the SBOM file says where it came from, not what it
+      # describes.  An SBOM attestation binds it to the binaries themselves, so
+      # gh attestation verify --predicate-type https://cyclonedx.org/bom works
+      # on the .exe.
+      - name: Download the binaries the SBOM describes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: binary-*
+          path: bin/
+          merge-multiple: true
+
+      - name: Attest SBOM against the binaries
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-path: bin/*.exe
+          sbom-path: wtop-${{ github.ref_name }}-sbom.cdx.json
+
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
@@ -170,6 +187,8 @@ jobs:
     permissions:
       contents: write
       issues: write
+      id-token: write     # attestation of SHA256SUMS
+      attestations: write
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -190,6 +209,18 @@ jobs:
             assets/* \
             LICENSE \
             README.md
+
+      # Written after the zip so it covers the zip too, which otherwise has no
+      # signature or attestation of its own.  Attesting the checksum file gives
+      # every asset build provenance in one step.
+      - name: Write SHA256SUMS
+        working-directory: assets
+        run: sha256sum -- * > SHA256SUMS
+
+      - name: Attest every release asset
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: assets/SHA256SUMS
 
       - name: Create draft GitHub Release
         env:

@@ -602,11 +602,11 @@
   <div class="container">
     <p class="s-label">Supply chain</p>
     <h2>Verify what you run</h2>
-    <p class="s-intro">Every release is built reproducibly in GitHub Actions and ships with a complete audit trail.</p>
+    <p class="s-intro">Every release is built in GitHub Actions from a tagged commit and ships with a complete audit trail.</p>
     <div class="sec-cards">
       <div class="sec-card">
         <h3><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg><a href="https://github.com/michaelsanford/wtop/releases">CycloneDX SBOM</a></h3>
-        <p>Full dependency inventory in JSON format — <code>wtop-vX.Y.Z-sbom.cdx.json</code> — attached to every release.</p>
+        <p>Full dependency inventory in JSON format — <code>wtop-vX.Y.Z-sbom.cdx.json</code> — attached to every release and attested against the binaries it describes. A <code>SHA256SUMS</code> file with its own provenance attestation covers every asset, including the zip.</p>
       </div>
       <div class="sec-card">
         <h3><svg class="icon" aria-hidden="true"><use href="#i-pen"/></svg><a href="https://sigstore.dev">Sigstore cosign</a></h3>
