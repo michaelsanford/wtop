@@ -28,7 +28,7 @@ A self-contained, single-binary terminal system monitor for Windows, inspired by
 ## Features
 
 - **CPU** — per-core utilisation bars with colour coding (green → yellow → red)
-- **Memory** — RAM and swap bars in GiB via direct Win32 memory status
+- **Memory** — RAM, commit charge and pagefile bars in GiB via direct Win32 memory status
 - **CPU clock** — the real effective clock including turbo, from the `% Processor Performance` counter against the nominal base clock (a boosting CPU reads well above 100%, so the figure is not clamped)
 - **Battery and power** — AC/battery, charge, time remaining and battery-saver state in the status bar, alongside system uptime. Omitted entirely on desktops with no battery, so nothing is wasted on a machine that has none
 - **GPU** — in-process NVML for NVIDIA GPUs (sub-millisecond, zero subprocess overhead) with DXGI, PDH, and `nvidia-smi` fallbacks; AMD/Intel via PDH

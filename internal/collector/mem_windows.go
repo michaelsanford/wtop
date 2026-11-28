@@ -91,21 +91,22 @@ func collectMemNative() (MemSnapshot, error) {
 		ramPct = float64(used) / float64(ms.TotalPhys) * 100.0
 	}
 
-	swapUsed := ms.TotalPageFile - ms.AvailPageFile
-	swapPct := 0.0
-	if ms.TotalPageFile > 0 {
-		swapPct = float64(swapUsed) / float64(ms.TotalPageFile) * 100.0
-	}
-
+	// MEMORYSTATUSEX's "page file" fields are the commit charge and commit limit
+	// (RAM plus every pagefile), not the pagefile.  They used to fill Swap too,
+	// which showed gigabytes of "swap" on a machine with no pagefile at all.
 	snap := MemSnapshot{
 		RAMUsedBytes:     used,
 		RAMTotalBytes:    ms.TotalPhys,
 		RAMPct:           ramPct,
-		SwapUsedBytes:    swapUsed,
-		SwapTotalBytes:   ms.TotalPageFile,
-		SwapPct:          swapPct,
 		CommitLimitBytes: ms.TotalPageFile,
-		CommittedBytes:   swapUsed,
+		CommittedBytes:   ms.TotalPageFile - ms.AvailPageFile,
+	}
+	if total, inUse, ok := pageFileUsage(); ok {
+		snap.SwapTotalBytes = total
+		snap.SwapUsedBytes = inUse
+		if total > 0 {
+			snap.SwapPct = float64(inUse) / float64(total) * 100.0
+		}
 	}
 
 	// Memory composition via persistent PDH counters
@@ -159,4 +160,36 @@ func augmentMemSnapshot(s *MemSnapshot) {
 	s.ModifiedBytes = readLarge(pdh.hMod)
 	s.StandbyBytes = readLarge(pdh.hStandby)
 	s.FreeBytes = readLarge(pdh.hFree)
+}
+
+// systemPageFileInformation is the SYSTEM_INFORMATION_CLASS for pagefile usage.
+const systemPageFileInformation = 18
+
+// pageFileUsage returns the size and usage of all pagefiles in bytes.  One
+// NtQuerySystemInformation call; no pagefile is a valid answer of 0/0.
+func pageFileUsage() (total, inUse uint64, ok bool) {
+	// []uint64 for 8-byte alignment.  4 KiB holds dozens of records; grow only
+	// if the kernel says otherwise.
+	buf := make([]uint64, 512)
+	for range 4 {
+		var n uint32
+		r, _, _ := procNtQuerySystemInformation.Call(
+			systemPageFileInformation,
+			uintptr(unsafe.Pointer(&buf[0])),
+			uintptr(len(buf)*8),
+			uintptr(unsafe.Pointer(&n)),
+		)
+		if r == uintptr(statusInfoLengthMismatch) {
+			buf = make([]uint64, len(buf)*4)
+			continue
+		}
+		if r != 0 {
+			return 0, 0, false
+		}
+		bytes := unsafe.Slice((*byte)(unsafe.Pointer(&buf[0])), min(int(n), len(buf)*8))
+		totalPages, usedPages := parsePageFiles(bytes)
+		page := uint64(windows.Getpagesize()) //nolint:gosec // G115: page size is positive
+		return totalPages * page, usedPages * page, true
+	}
+	return 0, 0, false
 }
