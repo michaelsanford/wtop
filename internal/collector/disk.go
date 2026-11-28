@@ -3,6 +3,7 @@ package collector
 import (
 	"strconv"
 	"strings"
+	"time"
 )
 
 // totalDiskIndex marks the synthetic "_Total" row PDH reports alongside the real
@@ -95,4 +96,16 @@ func usedPct(used, total uint64) float64 {
 		return 0
 	}
 	return float64(used) / float64(total) * 100
+}
+
+// pdhMinInterval is the shortest gap between a rate counter's priming sample
+// and a read that means anything.  PDH divides by the gap, so a read
+// microseconds after priming is a spike or a zero.
+const pdhMinInterval = time.Second
+
+// pdhRateReady reports whether a query primed at primedAt has had long enough
+// for its rates to mean anything.  A quarter of pdhMinInterval is plenty to
+// rule out the microsecond gap between priming and the first Collect.
+func pdhRateReady(primedAt, now time.Time) bool {
+	return now.Sub(primedAt) >= pdhMinInterval/4
 }

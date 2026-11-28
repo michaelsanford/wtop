@@ -5,6 +5,7 @@ package collector
 import (
 	"strings"
 	"sync"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -22,6 +23,8 @@ type diskPDH struct {
 	hRead  uintptr
 	hWrite uintptr
 	hIdle  uintptr
+	// primedAt is when the query took its first sample; see pdhRateReady.
+	primedAt time.Time
 }
 
 var (
@@ -60,6 +63,7 @@ func getDiskPDH() *diskPDH {
 		// These are rate counters: a single sample formats as PDH_INVALID_DATA, so
 		// prime the query here rather than losing the first tick.
 		_, _, _ = procPdhCollectQueryData.Call(q)
+		d.primedAt = time.Now()
 		diskPDHInst = d
 	})
 	return diskPDHInst
@@ -117,6 +121,10 @@ func collectDisksNative() []DiskSnapshot {
 	}
 	writes := readCounterArray(pdh.hWrite)
 	idles := readCounterArray(pdh.hIdle)
+	// The first read follows the priming sample by microseconds, which makes the
+	// rates noise.  Report the disks with zero rates instead, as ioRate does for
+	// processes on the first tick; this path is on the tick and cannot wait.
+	ready := pdhRateReady(pdh.primedAt, time.Now())
 
 	out := make([]DiskSnapshot, 0, len(reads))
 	for inst, rd := range reads {
@@ -124,8 +132,12 @@ func collectDisksNative() []DiskSnapshot {
 		if !ok || idx == totalDiskIndex {
 			continue // the _Total row is an aggregate, not a device
 		}
+		wr := writes[inst]
+		if !ready {
+			rd, wr = 0, 0
+		}
 		busyPct := 0.0
-		if idles != nil {
+		if ready && idles != nil {
 			if idleVal, ok := idles[inst]; ok {
 				busyPct = diskBusyPct(idleVal)
 			}
@@ -135,7 +147,7 @@ func collectDisksNative() []DiskSnapshot {
 			Index:            idx,
 			Volumes:          vols,
 			ReadBytesPerSec:  rd,
-			WriteBytesPerSec: writes[inst],
+			WriteBytesPerSec: wr,
 			BusyPct:          busyPct,
 		})
 	}
