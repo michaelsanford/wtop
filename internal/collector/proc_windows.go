@@ -241,6 +241,8 @@ func (pt *procTracker) collect() ([]ProcSnapshot, error) {
 	pt.prevSysTime = curSysTime
 	pt.prevTime = now
 
+	dropRecycledParents(rawProcs)
+
 	// Build parent and name maps from all enumerated processes
 	ppidOf := make(map[int32]int32, len(rawProcs))
 	nameOf := make(map[int32]string, len(rawProcs))
