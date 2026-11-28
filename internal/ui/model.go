@@ -406,6 +406,10 @@ func (m Model) View() string {
 	if m.width == 0 {
 		return "Initialising…"
 	}
+	// The overlay replaces the whole screen, so render nothing beneath it.
+	if m.confirming {
+		return renderConfirmOverlay(m.confirm, m.width, m.height)
+	}
 
 	// Row 1: CPU full width — height adapts to core count automatically
 	cpuRow := panels.CPU(m.snap.CPU, m.width)
@@ -420,12 +424,7 @@ func (m Model) View() string {
 	// Row 4: Status bar
 	status := m.statusBar()
 
-	full := lipgloss.JoinVertical(lipgloss.Left, cpuRow, metricsRow, tblView, status)
-
-	if m.confirming {
-		return renderConfirmOverlay(m.confirm, m.width, m.height)
-	}
-	return full
+	return lipgloss.JoinVertical(lipgloss.Left, cpuRow, metricsRow, tblView, status)
 }
 
 // metricsRow lays out the Memory panel plus the visible rotating slots.
