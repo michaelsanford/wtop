@@ -266,7 +266,14 @@ func TestDropRecycledParents(t *testing.T) {
 		{PID: 50, PPID: 99, CreateTime: 500}, // parent absent: left alone
 		{PID: 60, PPID: 40, CreateTime: 0},   // no create time: left alone
 	}
-	dropRecycledParents(procs)
+	created := map[int32]int64{}
+	for _, p := range procs {
+		created[p.PID] = p.CreateTime
+	}
+	dropRecycledParents(procs, func(pid int32) (int64, bool) {
+		c, ok := created[pid]
+		return c, ok
+	})
 	got := map[int32]int32{}
 	for _, p := range procs {
 		got[p.PID] = p.PPID

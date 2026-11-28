@@ -162,17 +162,15 @@ func collectProcsFallback() ([]ProcSnapshot, error) {
 // parent cannot be younger than its child, so that ordering is proof of reuse.
 // The same check Process Explorer uses.  Processes with no CreateTime (the
 // portable path, the Idle process) are left alone.
-func dropRecycledParents(procs []ProcSnapshot) {
-	created := make(map[int32]int64, len(procs))
-	for _, p := range procs {
-		created[p.PID] = p.CreateTime
-	}
+// createdOf looks up a PID's creation time among this tick's processes; the
+// native path answers it from the sample map it already holds.
+func dropRecycledParents(procs []ProcSnapshot, createdOf func(pid int32) (int64, bool)) {
 	for i := range procs {
 		p := &procs[i]
 		if p.PPID == 0 || p.CreateTime == 0 {
 			continue
 		}
-		if pc, ok := created[p.PPID]; ok && pc > p.CreateTime {
+		if pc, ok := createdOf(p.PPID); ok && pc > p.CreateTime {
 			p.PPID = 0
 		}
 	}
