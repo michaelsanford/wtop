@@ -5,7 +5,9 @@ package collector
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -265,20 +267,46 @@ func queryAllNvidia() []GPUSnapshot {
 	return snaps
 }
 
+// nvidiaSmiPath returns the absolute path of nvidia-smi.exe, or "" if the driver
+// did not install one.  It is looked for only where the NVIDIA driver puts it:
+// System32 for DCH drivers, NVSMI under Program Files for older ones.  A PATH
+// search would run any nvidia-smi.bat or .cmd planted earlier on PATH, through
+// cmd.exe, every five seconds.  Resolved once; it also replaces two PATH scans
+// per GPU refresh.
+var nvidiaSmiPath = sync.OnceValue(func() string {
+	var candidates []string
+	if sys, err := windows.GetSystemDirectory(); err == nil {
+		candidates = append(candidates, filepath.Join(sys, "nvidia-smi.exe"))
+	}
+	if pf, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0); err == nil {
+		candidates = append(candidates, filepath.Join(pf, "NVIDIA Corporation", "NVSMI", "nvidia-smi.exe"))
+	}
+	for _, c := range candidates {
+		if fi, err := os.Stat(c); err == nil && fi.Mode().IsRegular() {
+			return c
+		}
+	}
+	return ""
+})
+
 // nvidia-smi query fields — order must match parseNvidiaRow below.
 const nvidiaSmiQuery = "name,utilization.gpu,utilization.memory,memory.used,memory.total,temperature.gpu,power.draw,power.limit,clocks.current.graphics,clocks.current.memory,fan.speed,pstate"
 
 // queryAllNvidiaSmiSubprocess runs nvidia-smi once as a fallback.
 func queryAllNvidiaSmiSubprocess() []GPUSnapshot {
-	if _, err := exec.LookPath("nvidia-smi"); err != nil {
+	exe := nvidiaSmiPath()
+	if exe == "" {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	//nolint:gosec // nvidia-smi is a fixed system binary located via LookPath
-	out, err := exec.CommandContext(ctx, "nvidia-smi",
+	cmd := exec.CommandContext(ctx, exe,
 		"--query-gpu="+nvidiaSmiQuery,
-		"--format=csv,noheader,nounits").Output()
+		"--format=csv,noheader,nounits")
+	// Without WaitDelay, Output can block past the timeout when a child of
+	// nvidia-smi inherited the stdout pipe.
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
 	if err != nil {
 		return nil
 	}
@@ -323,7 +351,7 @@ func queryNonNvidiaGPUs() []GPUSnapshot {
 	excludeNvidia := false
 	if initNvml() {
 		excludeNvidia = true
-	} else if _, err := exec.LookPath("nvidia-smi"); err == nil {
+	} else if nvidiaSmiPath() != "" {
 		excludeNvidia = true
 	}
 
