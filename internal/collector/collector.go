@@ -47,7 +47,7 @@ type MemSnapshot struct {
 	CommittedBytes   uint64 // virtual memory committed (RAM + page file in use)
 	CommitLimitBytes uint64 // commit ceiling (physical RAM + page file total)
 	ModifiedBytes    uint64 // modified page list — dirty pages awaiting write
-	StandbyBytes     uint64 // standby file cache (\Memory\Cache Bytes)
+	StandbyBytes     uint64 // standby list (sum of the \Memory\Standby Cache * counters)
 	FreeBytes        uint64 // free + zero page list
 }
 
