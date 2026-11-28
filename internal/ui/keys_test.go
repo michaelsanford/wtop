@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/charmbracelet/bubbles/key"
@@ -31,6 +33,37 @@ func TestAppKeys_DoNotMoveTheCursor(t *testing.T) {
 		if pid, _, _ := updated.(Model).selectedRow(); pid != before {
 			t.Errorf("[%c] moved the selection from PID %d to %d", r, before, pid)
 		}
+	}
+}
+
+// The selection belongs to a process, not a row: when a new snapshot re-sorts
+// the list, the cursor must follow the PID it was on.
+func TestSelection_FollowsPIDAcrossResort(t *testing.T) {
+	snap := viewFixture()
+	m := New(fixedCollector{snap})
+	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	mm := updated.(Model)
+	mm.tbl.MoveDown(5)
+	pid, _, ok := mm.selectedRow()
+	if !ok {
+		t.Fatal("no selection")
+	}
+
+	// Push the selected process to the top of the CPU ranking.
+	next := snap
+	next.Procs = slices.Clone(snap.Procs)
+	for i := range next.Procs {
+		if next.Procs[i].PID == pid {
+			next.Procs[i].CPUPct = 99
+		}
+	}
+	updated, _ = mm.Update(snapshotMsg{next})
+	after := updated.(Model)
+	if got, _, _ := after.selectedRow(); got != pid {
+		t.Errorf("selection moved from PID %d to %d after a re-sort", pid, got)
+	}
+	if !strings.Contains(after.View(), "99.0") {
+		t.Error("selected row is not on screen after following it")
 	}
 }
 

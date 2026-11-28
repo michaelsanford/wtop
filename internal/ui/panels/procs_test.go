@@ -227,6 +227,27 @@ func TestSortTreeNodes_ByName_IsCaseInsensitive(t *testing.T) {
 	}
 }
 
+// Equal keys must not leave the order to the sort algorithm: most processes sit
+// at 0% CPU, and an arbitrary order among them moved rows under the cursor.
+func TestCompareProcs_TiesBreakOnAscendingPID(t *testing.T) {
+	for sortBy := range 6 {
+		for _, asc := range []bool{true, false} {
+			procs := []collector.ProcSnapshot{
+				{PID: 30, Name: "same"}, {PID: 10, Name: "same"}, {PID: 20, Name: "same"},
+			}
+			slices.SortFunc(procs, func(a, b collector.ProcSnapshot) int {
+				return CompareProcs(a, b, sortBy, asc)
+			})
+			if sortBy == sortPID {
+				continue // the key itself is the PID
+			}
+			if got := []int32{procs[0].PID, procs[1].PID, procs[2].PID}; !slices.Equal(got, []int32{10, 20, 30}) {
+				t.Errorf("sortBy %d asc=%v: tied rows came out %v, want [10 20 30]", sortBy, asc, got)
+			}
+		}
+	}
+}
+
 func TestSortColFor_MapsEverySortFieldToADistinctColumn(t *testing.T) {
 	// Mirrors ui.SortField: 0=CPU, 1=Mem, 2=PID, 3=Name, 4=DiskR, 5=DiskW. The two
 	// numberings are bridged only by this function, so drift here silently
