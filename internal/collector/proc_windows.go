@@ -6,7 +6,6 @@ import (
 	"math"
 	"os"
 	"runtime"
-	"sort"
 	"sync"
 	"syscall"
 	"time"
@@ -85,6 +84,9 @@ type procSample struct {
 	createTime int64
 	readBytes  int64
 	writeBytes int64
+	// name is kept so a process seen last tick does not have its image name
+	// re-decoded from UTF-16 every second — one allocation per process per tick.
+	name string
 }
 
 type procTracker struct {
@@ -93,10 +95,21 @@ type procTracker struct {
 	prevSysTime int64
 	prevTime    time.Time
 	buf         []byte
+
+	// Scratch state reused across ticks instead of reallocated: nextProcs is
+	// swapped with prevProcs each tick, the rest are cleared before use.  Only
+	// the returned snapshot slice is fresh, because it escapes to the UI.
+	nextProcs map[int32]procSample
+	raw       []ProcSnapshot
+	ppidOf    map[int32]int32
+	nameOf    map[int32]string
 }
 
 var globalProcTracker = &procTracker{
 	prevProcs: make(map[int32]procSample, 512),
+	nextProcs: make(map[int32]procSample, 512),
+	ppidOf:    make(map[int32]int32, 512),
+	nameOf:    make(map[int32]string, 512),
 	buf:       make([]byte, 256*1024),
 }
 
@@ -172,8 +185,9 @@ func (pt *procTracker) collect() ([]ProcSnapshot, error) {
 		ioElapsed = now.Sub(pt.prevTime).Seconds()
 	}
 
-	newProcs := make(map[int32]procSample, len(pt.prevProcs)+64)
-	rawProcs := make([]ProcSnapshot, 0, 512)
+	newProcs := pt.nextProcs
+	clear(newProcs)
+	rawProcs := pt.raw[:0]
 
 	// Walk only what the kernel wrote.  &buf[offset] is bounds-checked but the
 	// struct read through it is not, so a NextEntryOffset running past the
@@ -195,21 +209,26 @@ func (pt *procTracker) collect() ([]ProcSnapshot, error) {
 			readBytes:  procInfo.ReadTransferCount,
 			writeBytes: procInfo.WriteTransferCount,
 		}
-		newProcs[pid] = cur
+		// Only compare against the previous tick when it described this same
+		// process; a recycled PID has a different create time.
+		prev, ok := pt.prevProcs[pid]
+		same := ok && prev.createTime == cur.createTime
 
 		var name string
-		if procInfo.ImageName.Length > 0 && procInfo.ImageName.Buffer != nil {
+		if same && prev.name != "" {
+			name = prev.name
+		} else if procInfo.ImageName.Length > 0 && procInfo.ImageName.Buffer != nil {
 			name = windows.UTF16ToString(unsafe.Slice(procInfo.ImageName.Buffer, procInfo.ImageName.Length/2))
 		} else if pid == 0 {
 			name = "System Idle Process"
 		} else if pid == 4 {
 			name = "System"
 		}
+		cur.name = name
+		newProcs[pid] = cur
 
 		var cpuPct, readBps, writeBps float64
-		// Only compare against the previous tick when it described this same
-		// process; a recycled PID has a different create time.
-		if prev, ok := pt.prevProcs[pid]; ok && prev.createTime == cur.createTime {
+		if same {
 			if deltaSysTime > 0 {
 				deltaProc := curTotalProcTime - prev.totalTime
 				if deltaProc > 0 {
@@ -242,15 +261,20 @@ func (pt *procTracker) collect() ([]ProcSnapshot, error) {
 		offset += procInfo.NextEntryOffset
 	}
 
-	pt.prevProcs = newProcs
+	pt.prevProcs, pt.nextProcs = newProcs, pt.prevProcs
+	pt.raw = rawProcs
 	pt.prevSysTime = curSysTime
 	pt.prevTime = now
 
-	dropRecycledParents(rawProcs)
+	dropRecycledParents(rawProcs, func(pid int32) (int64, bool) {
+		s, ok := newProcs[pid]
+		return s.createTime, ok
+	})
 
 	// Build parent and name maps from all enumerated processes
-	ppidOf := make(map[int32]int32, len(rawProcs))
-	nameOf := make(map[int32]string, len(rawProcs))
+	ppidOf, nameOf := pt.ppidOf, pt.nameOf
+	clear(ppidOf)
+	clear(nameOf)
 	for _, s := range rawProcs {
 		ppidOf[s.PID] = s.PPID
 		nameOf[s.PID] = s.Name
@@ -272,10 +296,8 @@ func (pt *procTracker) collect() ([]ProcSnapshot, error) {
 		snaps = append(snaps, s)
 	}
 
-	// Sort by CPU% descending
-	sort.Slice(snaps, func(i, j int) bool {
-		return snaps[i].CPUPct > snaps[j].CPUPct
-	})
+	// Deliberately unsorted: the UI sorts every tick by whichever column is
+	// selected, so ordering by CPU here was work thrown away.
 
 	return snaps, nil
 }
