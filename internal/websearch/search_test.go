@@ -244,3 +244,13 @@ func TestParseActiveProfile_RejectsPathEscapes(t *testing.T) {
 		t.Errorf("a plain profile name was rejected: %q", got)
 	}
 }
+
+// "+" means a space only in a query string; in a path it is a literal plus.
+func TestSearchURLFromTemplate_EscapesForWhereTheTermsSit(t *testing.T) {
+	if got := searchURLFromTemplate("https://e.example/search/{searchTerms}", "a b"); got != "https://e.example/search/a%20b" {
+		t.Errorf("path template: %q", got)
+	}
+	if got := searchURLFromTemplate("https://e.example/s?q={searchTerms}", "a b"); got != "https://e.example/s?q=a+b" {
+		t.Errorf("query template: %q", got)
+	}
+}
