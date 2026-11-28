@@ -1,6 +1,6 @@
 module github.com/michaelsanford/wtop
 
-go 1.27.0
+go 1.27.4
 
 require (
 	github.com/charmbracelet/bubbles v1.0.0

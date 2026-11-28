@@ -30,7 +30,7 @@ cmd/wtop  ──►  internal/ui  ──►  internal/collector
 ## Development Setup
 
 ### Prerequisites
-* **Go 1.27+**
+* **Go 1.27.4+**
 * **Windows 10 / 11** (AMD64 or ARM64)
 * **PowerShell 7+** (Recommended)
 
@@ -105,8 +105,8 @@ So when you change the `go` directive in `go.mod`, in the same commit:
 
    An exit code of `0` accompanied by typechecking errors on stderr means the run was worthless.
 
-Current pairing: **Go 1.27.0** with **golangci-lint v2.13.2** (v2.12.2 cannot typecheck a Go 1.27
-standard library).
+Current pairing: **Go 1.27.4** with **golangci-lint v2.15.0** (v2.13.2 cannot decode the export data of a
+Go 1.27.4 standard library, whichever toolchain builds it).
 
 ---
 
