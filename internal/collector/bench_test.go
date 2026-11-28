@@ -171,7 +171,7 @@ func BenchmarkLive_CollectNet(b *testing.B) {
 }
 
 // BenchmarkLive_Collect measures a whole tick.  GPU is not part of it: Collect
-// only ever reads gpuCache, and the refresh happens in a detached goroutine.
+// only ever reads the GPU cachedSensor, whose refresh runs detached.
 func BenchmarkLive_Collect(b *testing.B) {
 	// New() spawns warmup(); constructing one per iteration would measure warmup.
 	c := New()

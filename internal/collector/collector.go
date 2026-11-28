@@ -55,9 +55,9 @@ type MemSnapshot struct {
 type GPUSource int
 
 const (
-	GPUSourceNone       GPUSource = iota
-	GPUSourceNvidiaSmi            // nvidia-smi / NVML
-	GPUSourcePowerShell           // PowerShell / DXGI fallback
+	GPUSourceNone      GPUSource = iota
+	GPUSourceNvidiaSmi           // nvidia-smi / NVML
+	GPUSourcePDH                 // DXGI adapters + PDH utilisation (non-NVIDIA, or no NVML)
 )
 
 // GPUSnapshot holds best-effort GPU utilisation.

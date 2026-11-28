@@ -72,7 +72,7 @@ func GPU(snap collector.GPUSnapshot, idx, total int, width, height int) string {
 				snap.GfxClockMHz, snap.MemClockMHz))
 		}
 
-	case collector.GPUSourcePowerShell:
+	case collector.GPUSourcePDH:
 		lines = append(lines, gpuNameLine(snap.Name, idx, total, inner))
 
 		purpleColor := lipgloss.Color("13")
@@ -81,7 +81,7 @@ func GPU(snap collector.GPUSnapshot, idx, total int, width, height int) string {
 		if snap.MemTotMiB > 0 {
 			lines = append(lines, fmt.Sprintf("  VRAM %d MiB total", snap.MemTotMiB))
 		}
-		lines = append(lines, lipgloss.NewStyle().Foreground(colorBorder).Render("(limited: Get-Counter)"))
+		lines = append(lines, lipgloss.NewStyle().Foreground(colorBorder).Render("(limited: DXGI/PDH)"))
 	}
 
 	return RenderPanel(lines, width, height)

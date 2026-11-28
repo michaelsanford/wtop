@@ -216,7 +216,7 @@ func TestPanelsNeverExceedReservedHeight(t *testing.T) {
 		"Disk/one":   func(w int) string { return Disk(disks[:1], vols[:1], w, inner) },
 		"GPU/none":   func(w int) string { return GPU(collector.GPUSnapshot{}, 0, 0, w, inner) },
 		"GPU/nvml":   func(w int) string { return GPU(gpuFixture(collector.GPUSourceNvidiaSmi), 0, 2, w, inner) },
-		"GPU/pdh":    func(w int) string { return GPU(gpuFixture(collector.GPUSourcePowerShell), 0, 0, w, inner) },
+		"GPU/pdh":    func(w int) string { return GPU(gpuFixture(collector.GPUSourcePDH), 0, 0, w, inner) },
 		"Net/empty":  func(w int) string { return Net(nil, w, inner) },
 		"Net/many":   func(w int) string { return Net(nets, w, inner) },
 	}
