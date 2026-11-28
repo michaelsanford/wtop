@@ -7,7 +7,7 @@
 
   <!-- Security (meta where HTTP headers unavailable) -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.github.com; img-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'">
+        content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src https://api.github.com; img-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'">
   <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
   <meta http-equiv="Permissions-Policy"
         content="accelerometer=(), camera=(), geolocation=(), gyroscope=(), microphone=(), payment=(), usb=()">
@@ -703,37 +703,7 @@ Summary  —  v1.1.0  (winget install)
   </div>
 </footer>
 
-<script>
-fetch('https://api.github.com/repos/michaelsanford/wtop/releases')
-  .then(r => r.json())
-  .then(releases => {
-    if (!Array.isArray(releases) || releases.length === 0) return;
-    const latest = releases[0];
-    if (latest && latest.tag_name) {
-      const v = latest.tag_name;
-      document.getElementById('latest-version').textContent = v;
-      document.getElementById('dl-btn').href = 'https://github.com/michaelsanford/wtop/releases/tag/' + v;
-      document.querySelectorAll('pre').forEach(el => {
-        el.innerHTML = el.innerHTML.replaceAll('v1.0.0', v);
-      });
-    }
-    let total = 0;
-    releases.forEach(rel => {
-      if (rel.assets) {
-        rel.assets.forEach(asset => {
-          if (asset.name && asset.name.endsWith('.exe')) {
-            total += asset.download_count || 0;
-          }
-        });
-      }
-    });
-    if (total > 0) {
-      const dlElem = document.getElementById('download-count');
-      if (dlElem) dlElem.textContent = total.toLocaleString() + ' downloads';
-    }
-  })
-  .catch(() => {});
-</script>
+<script src="site.js"></script>
 
 </body>
 </html>
