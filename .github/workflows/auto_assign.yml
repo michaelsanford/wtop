@@ -6,14 +6,17 @@ on:
   pull_request_target:
     types: [opened]
 
-permissions:
-  issues: write
-  pull-requests: write
+permissions: {}
 
+# pull_request_target is safe here: nothing is checked out, and the only event
+# data used is html_url, passed through env and quoted.
 jobs:
   auto-assign:
     name: Assign to Maintainer
     runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: write
     steps:
       - name: Add assignee
         env:
