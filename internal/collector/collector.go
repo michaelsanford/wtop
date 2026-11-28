@@ -140,6 +140,10 @@ type ProcSnapshot struct {
 	// shell and terminal session hosting it.  Those entries are pinned into the
 	// snapshot even when they fall outside the top-CPU cut.
 	Self bool
+	// CreateTime is the process creation time as a FILETIME (100 ns ticks since
+	// 1601).  With the PID it identifies one process for its whole life, which a
+	// PID alone does not once Windows recycles it.  Zero on the portable path.
+	CreateTime int64
 }
 
 // Collector gathers a Snapshot. Implementations are safe for concurrent use.

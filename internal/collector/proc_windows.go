@@ -220,14 +220,15 @@ func (pt *procTracker) collect() ([]ProcSnapshot, error) {
 		memPct := float32((float64(rss) / float64(totalPhys)) * 100.0)
 
 		rawProcs = append(rawProcs, ProcSnapshot{
-			PID:      pid,
-			PPID:     ppid,
-			Name:     name,
-			CPUPct:   cpuPct,
-			MemPct:   memPct,
-			MemMB:    memMB,
-			ReadBps:  readBps,
-			WriteBps: writeBps,
+			PID:        pid,
+			PPID:       ppid,
+			Name:       name,
+			CPUPct:     cpuPct,
+			MemPct:     memPct,
+			MemMB:      memMB,
+			ReadBps:    readBps,
+			WriteBps:   writeBps,
+			CreateTime: procInfo.CreateTime,
 		})
 
 		if procInfo.NextEntryOffset == 0 {

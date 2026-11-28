@@ -9,6 +9,9 @@ import (
 type confirmState struct {
 	pid  int32
 	name string
+	// createTime pins the confirmation to the process that was selected; see
+	// collector.KillProcess.
+	createTime int64
 }
 
 func renderConfirmOverlay(s confirmState, termW, termH int) string {
