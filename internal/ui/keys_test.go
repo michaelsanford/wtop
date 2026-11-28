@@ -67,6 +67,41 @@ func TestSelection_FollowsPIDAcrossResort(t *testing.T) {
 	}
 }
 
+// A confirmation left open while its process exits — or its PID is recycled —
+// must close rather than stay aimed at the number.
+func TestKillConfirm_ClosesWhenTheProcessChanges(t *testing.T) {
+	snap := viewFixture()
+	for i := range snap.Procs {
+		snap.Procs[i].CreateTime = 1000
+	}
+	m := New(fixedCollector{snap})
+	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	updated, _ = updated.(Model).Update(runeKey('x'))
+	mm := updated.(Model)
+	if !mm.confirming || mm.confirm.createTime != 1000 {
+		t.Fatalf("confirm not opened with the create time: %+v", mm.confirm)
+	}
+
+	// Same snapshot again: the overlay stays.
+	updated, _ = mm.Update(snapshotMsg{snap})
+	if !updated.(Model).confirming {
+		t.Fatal("confirm closed although the process is unchanged")
+	}
+
+	// Same PID, new process.
+	next := snap
+	next.Procs = slices.Clone(snap.Procs)
+	for i := range next.Procs {
+		if next.Procs[i].PID == mm.confirm.pid {
+			next.Procs[i].CreateTime = 2000
+		}
+	}
+	updated, _ = mm.Update(snapshotMsg{next})
+	if updated.(Model).confirming {
+		t.Error("confirm stayed open on a recycled PID")
+	}
+}
+
 // No table binding may shadow an app binding.
 func TestTableKeyMap_DisjointFromAppKeys(t *testing.T) {
 	app := []key.Binding{

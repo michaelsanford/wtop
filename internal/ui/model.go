@@ -161,9 +161,9 @@ func collectCmd(coll collector.Collector) tea.Cmd {
 	}
 }
 
-func killCmd(pid int32) tea.Cmd {
+func killCmd(pid int32, createTime int64) tea.Cmd {
 	return func() tea.Msg {
-		err := collector.KillProcess(pid)
+		err := collector.KillProcess(pid, createTime)
 		return killResultMsg{pid: pid, err: err}
 	}
 }
@@ -204,6 +204,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.snap = msg.s
 		m.lastErr = nil
 		m.refreshRows()
+		m.dropStaleConfirm()
 		// Recompute table height now that we know the actual core count.
 		cpuH := panels.CPUHeight(len(msg.s.CPU.CorePcts), m.width)
 		m.tableH = computeTableHeight(m.height, cpuH)
@@ -279,6 +280,9 @@ func (m Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if pid, row, ok := m.selectedRow(); ok {
 			m.confirming = true
 			m.confirm = confirmState{pid: pid, name: row[1]}
+			if p, ok := findProc(m.snap.Procs, pid); ok {
+				m.confirm.createTime = p.CreateTime
+			}
 		}
 
 	case key.Matches(msg, m.keys.Search):
@@ -310,6 +314,33 @@ func (m Model) selectedRow() (int32, table.Row, bool) {
 	return pid, row, true
 }
 
+// dropStaleConfirm closes the kill confirmation once its process has exited.
+// The overlay can sit open for any length of time, and if the PID is recycled
+// meanwhile, [y] would otherwise be aimed at an unrelated process.
+// KillProcess re-checks the creation time as well; this just makes sure the
+// prompt never shows a process that is no longer there.
+func (m *Model) dropStaleConfirm() {
+	if !m.confirming {
+		return
+	}
+	p, ok := findProc(m.snap.Procs, m.confirm.pid)
+	if ok && p.CreateTime == m.confirm.createTime {
+		return
+	}
+	m.confirming = false
+	m.lastErr = fmt.Errorf("PID %d exited; kill cancelled", m.confirm.pid)
+}
+
+// findProc returns the snapshot entry for pid.
+func findProc(procs []collector.ProcSnapshot, pid int32) (collector.ProcSnapshot, bool) {
+	for _, p := range procs {
+		if p.PID == pid {
+			return p, true
+		}
+	}
+	return collector.ProcSnapshot{}, false
+}
+
 // rowPID parses the PID cell of a rendered row, or returns 0.
 func rowPID(r table.Row) int32 {
 	if len(r) == 0 {
@@ -326,7 +357,7 @@ func (m Model) handleConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch {
 	case key.Matches(msg, m.keys.Confirm):
 		m.confirming = false
-		return m, killCmd(m.confirm.pid)
+		return m, killCmd(m.confirm.pid, m.confirm.createTime)
 	case key.Matches(msg, m.keys.Cancel):
 		m.confirming = false
 	}
