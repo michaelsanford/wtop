@@ -45,6 +45,7 @@ A self-contained, single-binary terminal system monitor for Windows, inspired by
 |----------------|-----------------------------------------------|
 | `q` / `Ctrl+C` | Quit                                          |
 | `↑` / `↓`, `k` / `j` | Scroll process list                     |
+| `PgUp` / `PgDn`, `Ctrl+U` / `Ctrl+D`, `Home` / `End` | Page, half-page, jump to top / bottom |
 | `s`            | Cycle sort column (CPU% → MEM MB → PID → Name → DISK R → DISK W) |
 | `d`            | Invert sort order                             |
 | `t`            | Toggle tree view (htop-style parent → child)  |
