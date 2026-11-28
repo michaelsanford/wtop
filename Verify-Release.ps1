@@ -270,9 +270,12 @@ if ($WinGet) {
     $cosignPassed      = $true
 
     # ── 1. GitHub Attestation ─────────────────────────────────────────────────
+    # --repo alone accepts an attestation from any workflow on any ref in the repo.
+    # Pin the signer to release.yml at this exact tag, as the cosign check does.
+    $attestPins = @("--cert-identity", "https://github.com/$Repo/.github/workflows/release.yml@refs/tags/$Tag", "--deny-self-hosted-runners")
     Write-Header "1/2  GitHub Attestation  (gh attestation verify)"
     Write-Info "Subject: $binaryPath"
-    $out = & gh attestation verify $binaryPath --repo $Repo 2>&1
+    $out = & gh attestation verify $binaryPath --repo $Repo @attestPins 2>&1
     if ($LASTEXITCODE -eq 0) {
         Write-Pass "Build provenance verified"
     } else {
@@ -392,11 +395,14 @@ $sbomPassed        = $true
 # ─────────────────────────────────────────────────────────────────────────────
 # 1. GitHub Attestation Verify
 # ─────────────────────────────────────────────────────────────────────────────
+# --repo alone accepts an attestation from any workflow on any ref in the repo.
+# Pin the signer to release.yml at this exact tag, as the cosign check does.
+$attestPins = @("--cert-identity", "https://github.com/$Repo/.github/workflows/release.yml@refs/tags/$Tag", "--deny-self-hosted-runners")
 Write-Header "1/3  GitHub Attestation  (gh attestation verify)"
 
 foreach ($bin in $binaries) {
     Write-Info "Subject: $($bin.Name)"
-    $out = & gh attestation verify $bin.FullName --repo $Repo 2>&1
+    $out = & gh attestation verify $bin.FullName --repo $Repo @attestPins 2>&1
     if ($LASTEXITCODE -eq 0) {
         Write-Pass $bin.Name
     } else {
@@ -456,7 +462,7 @@ if (-not $sbomFile) {
 
     # a) GitHub Attestation
     Write-Info "Verifying GitHub Attestation..."
-    $out = & gh attestation verify $sbomFile.FullName --repo $Repo 2>&1
+    $out = & gh attestation verify $sbomFile.FullName --repo $Repo @attestPins 2>&1
     if ($LASTEXITCODE -eq 0) {
         Write-Pass "GitHub Attestation verified"
     } else {

@@ -623,12 +623,13 @@
       </div>
       <pre><span class="tok-c"># Verify GitHub Actions build provenance</span>
 <span class="tok-k">gh</span> attestation verify wtop-v1.0.0-windows-amd64.exe \
-    --repo michaelsanford/wtop
+    --repo michaelsanford/wtop \
+    --cert-identity <span class="tok-s">"https://github.com/michaelsanford/wtop/.github/workflows/release.yml@refs/tags/v1.0.0"</span>
 
 <span class="tok-c"># Verify Sigstore cosign bundle</span>
 <span class="tok-k">cosign</span> verify-blob wtop-v1.0.0-windows-amd64.exe \
     --bundle wtop-v1.0.0-windows-amd64.exe.bundle \
-    --certificate-identity-regexp <span class="tok-s">"https://github.com/michaelsanford/wtop"</span> \
+    --certificate-identity <span class="tok-s">"https://github.com/michaelsanford/wtop/.github/workflows/release.yml@refs/tags/v1.0.0"</span> \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com</pre>
     </div>
     <p class="col-label s-note">Installed via winget? Verify the binary on disk in one command with <a href="https://github.com/michaelsanford/wtop/blob/main/Verify-Release.ps1">Verify-Release.ps1</a></p>

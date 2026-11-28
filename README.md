@@ -161,7 +161,8 @@ Every release includes:
 Verify a release binary:
 
 ```sh
-gh attestation verify wtop-v0.1.0-windows-amd64.exe --repo michaelsanford/wtop
+gh attestation verify wtop-v0.1.0-windows-amd64.exe --repo michaelsanford/wtop \
+    --cert-identity "https://github.com/michaelsanford/wtop/.github/workflows/release.yml@refs/tags/v0.1.0"
 ```
 
 `Verify-Release.ps1` automates all three checks against the latest release:
