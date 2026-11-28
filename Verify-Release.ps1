@@ -108,7 +108,9 @@ if ($cosignCmd) {
     Write-Pass "cosign ($cosignCmd)"
 } else {
     Write-Fail "cosign not found"
-    Write-Info "Install: go install github.com/sigstore/cosign/v2/cmd/cosign@latest"
+    # Releases are signed with cosign v3; keep this pin at or above the version
+    # sigstore/cosign-installer installs in release.yml.
+    Write-Info "Install: go install github.com/sigstore/cosign/v3/cmd/cosign@v3.1.6"
     Write-Info "     or: winget install sigstore.cosign"
     $prereqsFailed = $true
 }

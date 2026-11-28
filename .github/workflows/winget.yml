@@ -21,7 +21,7 @@ jobs:
 
     steps:
       - name: Submit to winget
-        uses: vedantmgoyal9/winget-releaser@4ffc7888bffd451b357355dc214d43bb9f23917e # v2
+        uses: vedantmgoyal9/winget-releaser@4ffc7888bffd451b357355dc214d43bb9f23917e # v2 branch, untagged commit of 2024-11-27
         with:
           identifier: ${{ env.PACKAGE_ID }}
           installers-regex: '\.exe$'
