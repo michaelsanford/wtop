@@ -8,6 +8,7 @@ import (
 
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/michaelsanford/wtop/internal/collector"
 )
 
 func runeKey(r rune) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}} }
@@ -120,6 +121,28 @@ func TestKillResult_ErrorIsShownUntilItExpires(t *testing.T) {
 	}
 	if strings.Contains(mm.statusBar(), "Access is denied.") {
 		t.Error("kill error still shown after it should have expired")
+	}
+}
+
+// In tree view the Name cell carries connectors and the self marker; the
+// overlay must name the process, not the cell.
+func TestKillConfirm_NamesTheProcessNotTheTreeCell(t *testing.T) {
+	snap := collector.Snapshot{Procs: []collector.ProcSnapshot{
+		{PID: 1, Name: "WindowsTerminal.exe", Self: true},
+		{PID: 2, PPID: 1, Name: "pwsh.exe", Self: true},
+	}}
+	m := New(fixedCollector{snap})
+	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	updated, _ = updated.(Model).Update(runeKey('t'))
+	mm := updated.(Model)
+	mm.tbl.MoveDown(1)
+	updated, _ = mm.Update(runeKey('x'))
+	c := updated.(Model).confirm
+	if c.name != "pwsh.exe" || c.pid != 2 {
+		t.Errorf("overlay names %q (PID %d), want pwsh.exe (PID 2)", c.name, c.pid)
+	}
+	if !c.hostsWtop {
+		t.Error("overlay does not warn that the process hosts wtop")
 	}
 }
 

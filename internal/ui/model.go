@@ -296,9 +296,13 @@ func (m Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Kill):
 		if pid, row, ok := m.selectedRow(); ok {
 			m.confirming = true
-			m.confirm = confirmState{pid: pid, name: row[1]}
+			// The rendered cell carries the tree prefix and the self marker, so it is
+			// only a fallback for the name.
+			m.confirm = confirmState{pid: pid, name: strings.TrimSpace(row[1])}
 			if p, ok := findProc(m.snap.Procs, pid); ok {
+				m.confirm.name = p.Name
 				m.confirm.createTime = p.CreateTime
+				m.confirm.hostsWtop = p.Self
 			}
 		}
 
