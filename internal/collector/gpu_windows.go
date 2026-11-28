@@ -462,6 +462,13 @@ func queryGpuUtils() map[string]float64 {
 	return utils
 }
 
+// callVirtualMethod calls a COM method through its vtable.  Callers pass Go
+// pointers as uintptr (&adapter, &desc), and that conversion only keeps the
+// target alive and in place for the call when the callee carries the
+// uintptrescapes directive, as LazyProc.Call does.  Without it the stack could move
+// under SyscallN and DXGI would write into memory the goroutine had left.
+//
+//go:uintptrescapes
 func callVirtualMethod(obj unsafe.Pointer, index int, args ...uintptr) uintptr {
 	vtablePtr := *(*unsafe.Pointer)(obj)
 	method := (*[100]uintptr)(vtablePtr)[index]
