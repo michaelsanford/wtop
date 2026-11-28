@@ -4,6 +4,7 @@ package websearch
 
 import (
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"os/exec"
@@ -118,18 +119,41 @@ func configuredSearchTemplate(prof chromiumProfile) string {
 
 	prefsPath := filepath.Join(root, "Preferences")
 	if !prof.flat {
-		// Both paths are composed from a fixed table entry under a directory named
-		// by the environment, never from anything the process list supplies.
-		//nolint:errcheck,gosec // G304: an absent Local State just means the Default profile
-		state, _ := os.ReadFile(filepath.Join(root, "Local State"))
+		//nolint:errcheck // an absent Local State just means the Default profile
+		state, _ := readCapped(filepath.Join(root, "Local State"))
 		prefsPath = filepath.Join(root, parseActiveProfile(state), "Preferences")
 	}
 
-	prefs, err := os.ReadFile(prefsPath) //nolint:gosec // G304: see above
+	prefs, err := readCapped(prefsPath)
 	if err != nil {
 		return ""
 	}
 	return parseSearchTemplate(prefs)
+}
+
+// maxProfileFile bounds how much of a browser's JSON is read to pull out one
+// key.  Real Preferences files run to a few MB; a corrupt or bloated one should
+// cost a failed lookup, not unbounded memory.
+const maxProfileFile = 16 << 20
+
+// readCapped reads a profile file, failing if it exceeds maxProfileFile.
+func readCapped(path string) ([]byte, error) {
+	// Both paths are composed from a fixed table entry under a directory named
+	// by the environment and a profile name parseActiveProfile has validated,
+	// never from anything the process list supplies.
+	f, err := os.Open(path) //nolint:gosec // G304: see above
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close() //nolint:errcheck
+	b, err := io.ReadAll(io.LimitReader(f, maxProfileFile+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(b) > maxProfileFile {
+		return nil, fmt.Errorf("%s exceeds %d bytes", path, maxProfileFile)
+	}
+	return b, nil
 }
 
 // defaultBrowser resolves the executable registered to handle https, or "" if

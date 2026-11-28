@@ -162,15 +162,20 @@ type localState struct {
 // parseActiveProfile returns the profile directory to read Preferences from.
 // "Default" is Chromium's own name for the first profile and the right answer
 // whenever Local State is missing or says nothing.
+//
+// The value is joined onto the browser's User Data path, so anything but a
+// single plain directory name — "..\..\x", a drive-relative "C:x", an
+// absolute path — is refused rather than followed out of the profile root.
 func parseActiveProfile(state []byte) string {
 	var s localState
 	if err := json.Unmarshal(state, &s); err != nil {
 		return "Default"
 	}
-	if s.Profile.LastUsed == "" {
+	v := s.Profile.LastUsed
+	if v == "" || v == "." || v == ".." || strings.ContainsAny(v, `/\:`) || !filepath.IsLocal(v) {
 		return "Default"
 	}
-	return s.Profile.LastUsed
+	return v
 }
 
 // searchURLFromTemplate substitutes query into a Chromium search template.
