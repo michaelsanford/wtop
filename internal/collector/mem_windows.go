@@ -45,9 +45,12 @@ type pdhFmtCounterValue struct {
 }
 
 type memPDHQuery struct {
-	query    uintptr
-	hMod     uintptr
-	hStandby uintptr
+	query uintptr
+	hMod  uintptr
+	// The standby list is split by priority into three counters; together they
+	// are what Task Manager calls Standby.  (\Memory\Cache Bytes, used before,
+	// is the system cache working set — memory in use, not standby.)
+	hStandby [3]uintptr
 	hFree    uintptr
 }
 
@@ -71,7 +74,11 @@ func getMemPDH() *memPDHQuery {
 			return h
 		}
 		m.hMod = add(`\Memory\Modified Page List Bytes`)
-		m.hStandby = add(`\Memory\Cache Bytes`)
+		m.hStandby = [3]uintptr{
+			add(`\Memory\Standby Cache Reserve Bytes`),
+			add(`\Memory\Standby Cache Normal Priority Bytes`),
+			add(`\Memory\Standby Cache Core Bytes`),
+		}
 		m.hFree = add(`\Memory\Free & Zero Page List Bytes`)
 		memPDHInst = m
 	})
@@ -122,7 +129,9 @@ func collectMemNative() (MemSnapshot, error) {
 				return uint64(v.Large)
 			}
 			snap.ModifiedBytes = readLarge(pdh.hMod)
-			snap.StandbyBytes = readLarge(pdh.hStandby)
+			for _, h := range pdh.hStandby {
+				snap.StandbyBytes += readLarge(h)
+			}
 			snap.FreeBytes = readLarge(pdh.hFree)
 			snap.RAMCachedBytes = snap.StandbyBytes
 		}
@@ -158,7 +167,9 @@ func augmentMemSnapshot(s *MemSnapshot) {
 	}
 
 	s.ModifiedBytes = readLarge(pdh.hMod)
-	s.StandbyBytes = readLarge(pdh.hStandby)
+	for _, h := range pdh.hStandby {
+		s.StandbyBytes += readLarge(h)
+	}
 	s.FreeBytes = readLarge(pdh.hFree)
 }
 
