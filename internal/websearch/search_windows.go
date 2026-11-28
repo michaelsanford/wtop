@@ -175,9 +175,16 @@ func defaultBrowser() string {
 	}
 	defer ck.Close() //nolint:errcheck
 	// The launch command lives in the key's unnamed default value.
-	command, _, err := ck.GetStringValue("")
+	command, valType, err := ck.GetStringValue("")
 	if err != nil {
 		return ""
+	}
+	// A REG_EXPAND_SZ command ("%ProgramFiles%\...") is returned unexpanded,
+	// which failed the Stat below and silently fell back to DuckDuckGo.
+	if valType == registry.EXPAND_SZ {
+		if command, err = registry.ExpandString(command); err != nil {
+			return ""
+		}
 	}
 
 	exe := parseShellCommand(command)
