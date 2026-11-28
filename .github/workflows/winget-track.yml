@@ -10,10 +10,7 @@ on:
     - cron: '0 * * * *' # hourly
   workflow_dispatch:
 
-permissions:
-  contents: read
-  issues: write
-  actions: write
+permissions: {}
 
 env:
   PACKAGE_ID: michaelsanford.wtop
@@ -27,6 +24,10 @@ jobs:
   close:
     name: Reconcile winget trackers
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write   # tracker comments and closes
+      actions: write  # disables this workflow when no trackers remain
     steps:
       - name: Resolve, promote and close winget trackers
         env:
