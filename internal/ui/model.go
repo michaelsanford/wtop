@@ -72,7 +72,7 @@ const (
 	sortFieldCount
 )
 
-var sortLabels = [...]string{"CPU%", "MEM MB", "PID", "Name", "DISK R", "DISK W"}
+var sortLabels = [...]string{"CPU%", "MEM", "PID", "Name", "DISK R", "DISK W"}
 
 // Messages exchanged within the Bubble Tea update loop.
 type tickMsg time.Time
