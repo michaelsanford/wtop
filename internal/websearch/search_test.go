@@ -3,6 +3,7 @@ package websearch
 import (
 	"errors"
 	"slices"
+	"strconv"
 	"testing"
 )
 
@@ -228,5 +229,18 @@ func TestSearch_RejectsAnEmptyQuery(t *testing.T) {
 		if err := Search(q); !errors.Is(err, ErrEmptyQuery) {
 			t.Errorf("Search(%q) = %v, want ErrEmptyQuery", q, err)
 		}
+	}
+}
+
+// last_used is joined onto the User Data path; it must never lead out of it.
+func TestParseActiveProfile_RejectsPathEscapes(t *testing.T) {
+	for _, v := range []string{`..\..\Temp\x`, `../x`, `..`, `.`, `C:x`, `C:\Users\x`, `\\server\share`, `Profile 1\..\..`} {
+		state := `{"profile":{"last_used":` + strconv.Quote(v) + `}}`
+		if got := parseActiveProfile([]byte(state)); got != "Default" {
+			t.Errorf("last_used %q -> %q, want Default", v, got)
+		}
+	}
+	if got := parseActiveProfile([]byte(`{"profile":{"last_used":"Profile 3"}}`)); got != "Profile 3" {
+		t.Errorf("a plain profile name was rejected: %q", got)
 	}
 }
