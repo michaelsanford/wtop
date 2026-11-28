@@ -107,6 +107,7 @@ type pdhFmtCounterValueItemW struct {
 type gpuPDHQuery struct {
 	query    uintptr
 	hCounter uintptr
+	primedAt time.Time
 }
 
 var (
@@ -128,7 +129,7 @@ func getGpuPDH() *gpuPDHQuery {
 		}
 		// Prime the counter
 		_, _, _ = procPdhCollectQueryData.Call(q)
-		gpuPDHInst = &gpuPDHQuery{query: q, hCounter: hCounter}
+		gpuPDHInst = &gpuPDHQuery{query: q, hCounter: hCounter, primedAt: time.Now()}
 	})
 	return gpuPDHInst
 }
@@ -410,6 +411,13 @@ func queryGpuUtils() map[string]float64 {
 	pdh := getGpuPDH()
 	if pdh == nil {
 		return nil
+	}
+
+	// A read microseconds after priming yields noise, and the result is cached
+	// for gpuTTL.  This runs in the detached cachedSensor refresh, so waiting out
+	// the interval costs Collect nothing.
+	if wait := pdhMinInterval - time.Since(pdh.primedAt); wait > 0 {
+		time.Sleep(wait)
 	}
 
 	if r, _, _ := procPdhCollectQueryData.Call(pdh.query); r != 0 {

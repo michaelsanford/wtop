@@ -3,6 +3,7 @@ package collector
 import (
 	"slices"
 	"testing"
+	"time"
 )
 
 // Instance names are the drive number followed by every volume mounted on that
@@ -114,5 +115,17 @@ func TestUsedPct(t *testing.T) {
 	}
 	if got := usedPct(50, 200); got != 25 {
 		t.Errorf("got %v, want 25", got)
+	}
+}
+
+// The first disk read follows PDH priming by microseconds; that read must not
+// be reported as a rate.  A normal one-second tick must be.
+func TestPDHRateReady(t *testing.T) {
+	primed := time.Now()
+	if pdhRateReady(primed, primed.Add(50*time.Microsecond)) {
+		t.Error("a read microseconds after priming was treated as a valid rate")
+	}
+	if !pdhRateReady(primed, primed.Add(time.Second)) {
+		t.Error("a read one tick after priming was rejected")
 	}
 }
