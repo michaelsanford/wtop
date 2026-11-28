@@ -112,6 +112,10 @@ type Model struct {
 	confirming bool
 	confirm    confirmState
 
+	// searching is set while a [?] launch is in flight.  Holding the key
+	// auto-repeats it, and each repeat used to open another browser tab.
+	searching bool
+
 	coll collector.Collector
 	keys KeyMap
 }
@@ -236,6 +240,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(cmds...)
 
 	case searchResultMsg:
+		m.searching = false
 		// Surfaced in the status bar rather than dropped: a failed launch opens no
 		// window, so without this the key looks dead.
 		if msg.err != nil {
@@ -309,8 +314,12 @@ func (m Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Search):
 		// The name is taken from the snapshot, not row[1]: the rendered cell
 		// carries the tree prefix and the self marker.
+		if m.searching {
+			break
+		}
 		if pid, _, ok := m.selectedRow(); ok {
 			if q := searchQuery(m.snap.Procs, pid); q != "" {
+				m.searching = true
 				return m, searchCmd(q)
 			}
 		}

@@ -77,6 +77,28 @@ func TestSearchKey_SurvivesAnEmptySnapshot(t *testing.T) {
 	}
 }
 
+// Holding [?] auto-repeats it; only the first press may launch a search until
+// that one reports back.
+func TestSearchKey_IgnoresRepeatsWhileInFlight(t *testing.T) {
+	m := New(fixedCollector{viewFixture()})
+	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	updated, first := updated.(Model).Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+	if first == nil {
+		t.Fatal("first [?] launched nothing")
+	}
+	mm := updated.(Model)
+	if !mm.searching {
+		t.Fatal("search not marked in flight")
+	}
+	if _, again := mm.handleNormalKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}}); again != nil {
+		t.Error("a repeated [?] launched a second search")
+	}
+	updated, _ = mm.Update(searchResultMsg{})
+	if updated.(Model).searching {
+		t.Error("search still marked in flight after its result")
+	}
+}
+
 func TestSearchKey_DoesNotDisturbTheModel(t *testing.T) {
 	m := New(fixedCollector{viewFixture()})
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
