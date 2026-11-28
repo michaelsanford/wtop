@@ -90,18 +90,24 @@ type searchResultMsg struct{ err error }
 
 // Model is the root Bubble Tea model.
 type Model struct {
-	snap     collector.Snapshot
-	lastErr  error
-	sortBy   SortField
-	rotIdx   rotationSlot
-	sortAsc  bool
-	gpuIdx   int
-	treeView bool
-	tbl      table.Model
-	width    int
-	height   int
-	tableH   int
-	hostname string
+	snap    collector.Snapshot
+	lastErr error
+	// flash is the outcome of a user action (kill, search), shown in the status
+	// bar for flashTicks ticks.  It is kept apart from lastErr, which every
+	// snapshot clears, because that left action errors on screen for under a
+	// second — or, for a failed kill, not at all.
+	flash      string
+	flashTicks int
+	sortBy     SortField
+	rotIdx     rotationSlot
+	sortAsc    bool
+	gpuIdx     int
+	treeView   bool
+	tbl        table.Model
+	width      int
+	height     int
+	tableH     int
+	hostname   string
 
 	confirming bool
 	confirm    confirmState
@@ -198,6 +204,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(cmds...)
 
 	case tickMsg:
+		if m.flashTicks > 0 {
+			m.flashTicks--
+			if m.flashTicks == 0 {
+				m.flash = ""
+			}
+		}
 		return m, tea.Batch(append(cmds, collectCmd(m.coll), tick())...)
 
 	case snapshotMsg:
@@ -216,13 +228,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(cmds...)
 
 	case killResultMsg:
+		if msg.err != nil {
+			m.setFlash(msg.err.Error())
+		} else {
+			m.setFlash(fmt.Sprintf("killed PID %d", msg.pid))
+		}
 		return m, tea.Batch(cmds...)
 
 	case searchResultMsg:
 		// Surfaced in the status bar rather than dropped: a failed launch opens no
-		// window, so without this the key looks dead.  The next snapshot clears it.
+		// window, so without this the key looks dead.
 		if msg.err != nil {
-			m.lastErr = msg.err
+			m.setFlash(msg.err.Error())
 		}
 		return m, tea.Batch(cmds...)
 
@@ -328,7 +345,15 @@ func (m *Model) dropStaleConfirm() {
 		return
 	}
 	m.confirming = false
-	m.lastErr = fmt.Errorf("PID %d exited; kill cancelled", m.confirm.pid)
+	m.setFlash(fmt.Sprintf("PID %d exited; kill cancelled", m.confirm.pid))
+}
+
+// flashDuration is how many ticks an action message stays in the status bar.
+const flashDuration = 5
+
+func (m *Model) setFlash(s string) {
+	m.flash = s
+	m.flashTicks = flashDuration
 }
 
 // findProc returns the snapshot entry for pid.
@@ -462,6 +487,9 @@ func (m Model) statusBar() string {
 	errStr := ""
 	if m.lastErr != nil {
 		errStr = "  err:" + m.lastErr.Error()
+	}
+	if m.flash != "" {
+		errStr += "  " + m.flash
 	}
 
 	left := hint + errStr

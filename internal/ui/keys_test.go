@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -99,6 +100,26 @@ func TestKillConfirm_ClosesWhenTheProcessChanges(t *testing.T) {
 	updated, _ = mm.Update(snapshotMsg{next})
 	if updated.(Model).confirming {
 		t.Error("confirm stayed open on a recycled PID")
+	}
+}
+
+// A failed kill must be visible, and must outlive the next snapshot.
+func TestKillResult_ErrorIsShownUntilItExpires(t *testing.T) {
+	snap := viewFixture()
+	m := New(fixedCollector{snap})
+	updated, _ := m.Update(tea.WindowSizeMsg{Width: 200, Height: 40})
+	updated, _ = updated.(Model).Update(killResultMsg{pid: 7, err: errors.New("Access is denied.")})
+	updated, _ = updated.(Model).Update(snapshotMsg{snap})
+	mm := updated.(Model)
+	if !strings.Contains(mm.statusBar(), "Access is denied.") {
+		t.Fatalf("kill error not in status bar after a snapshot: %q", mm.statusBar())
+	}
+	for range flashDuration {
+		updated, _ = mm.Update(tickMsg{})
+		mm = updated.(Model)
+	}
+	if strings.Contains(mm.statusBar(), "Access is denied.") {
+		t.Error("kill error still shown after it should have expired")
 	}
 }
 
