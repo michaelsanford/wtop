@@ -175,8 +175,13 @@ func (pt *procTracker) collect() ([]ProcSnapshot, error) {
 	newProcs := make(map[int32]procSample, len(pt.prevProcs)+64)
 	rawProcs := make([]ProcSnapshot, 0, 512)
 
+	// Walk only what the kernel wrote.  &buf[offset] is bounds-checked but the
+	// struct read through it is not, so a NextEntryOffset running past the
+	// returned length would read stale or out-of-range memory.
+	end := min(uintptr(returnLength), uintptr(len(buf)))
+	entrySize := unsafe.Sizeof(systemProcessInformationStruct{})
 	offset := uint32(0)
-	for {
+	for uintptr(offset)+entrySize <= end {
 		procInfo := (*systemProcessInformationStruct)(unsafe.Pointer(&buf[offset]))
 		//nolint:gosec // G115: Windows process IDs fit in positive int32
 		pid := int32(procInfo.UniqueProcessId & 0x7FFFFFFF)
