@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -26,6 +27,38 @@ const (
 // http://name.exe/ — so their configured engine is read out of the profile and
 // the URL is built here.
 func open(query string) error {
+	launchMu.Lock()
+	defer launchMu.Unlock()
+	restore := normalPriority()
+	defer restore()
+	return openAtNormalPriority(query)
+}
+
+// launchMu serialises searches so that one restoring wtop's priority cannot
+// drop it under another that is still starting a browser.
+var launchMu sync.Mutex
+
+// normalPriority lifts wtop to normal priority until the returned func runs.
+//
+// cmd/wtop runs wtop at below-normal priority, and Windows gives a child created
+// by a below-normal or idle process that same class — so a browser wtop started
+// ran below normal for its whole session.  The exec path could set a creation
+// flag, but ShellExecute takes none and x/sys has no ShellExecuteEx to return a
+// handle to adjust afterwards, so the parent's own class is raised around the
+// launch instead.  Above-normal classes are not inherited and are left alone.
+func normalPriority() (restore func()) {
+	self := windows.CurrentProcess()
+	prev, err := windows.GetPriorityClass(self)
+	if err != nil || (prev != windows.BELOW_NORMAL_PRIORITY_CLASS && prev != windows.IDLE_PRIORITY_CLASS) {
+		return func() {}
+	}
+	if windows.SetPriorityClass(self, windows.NORMAL_PRIORITY_CLASS) != nil {
+		return func() {}
+	}
+	return func() { _ = windows.SetPriorityClass(self, prev) }
+}
+
+func openAtNormalPriority(query string) error {
 	exe := defaultBrowser()
 
 	switch browserFamily(exe) {
