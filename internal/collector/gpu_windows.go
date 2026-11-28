@@ -180,9 +180,12 @@ func queryAllNvidia() []GPUSnapshot {
 			continue
 		}
 
-		nameBuf := make([]byte, 64)
+		// NVML_DEVICE_NAME_V2_BUFFER_SIZE.  At 64 a longer name failed with
+		// INSUFFICIENT_SIZE, which was ignored, and the GPU showed no name.
+		const nvmlNameBufSize = 96
+		nameBuf := make([]byte, nvmlNameBufSize)
 		if procNvmlDeviceGetName.Find() == nil {
-			_, _, _ = procNvmlDeviceGetName.Call(dev, uintptr(unsafe.Pointer(&nameBuf[0])), 64)
+			_, _, _ = procNvmlDeviceGetName.Call(dev, uintptr(unsafe.Pointer(&nameBuf[0])), nvmlNameBufSize)
 		}
 		name := windows.ByteSliceToString(nameBuf)
 
@@ -340,7 +343,9 @@ func queryNonNvidiaGPUs() []GPUSnapshot {
 		luid := g.PState // We stored the LUID string in PState temporarily
 		var util float64
 		if utils != nil {
-			util = utils[strings.ToLower(luid)]
+			// The sum over every process's 3D engine overshoots 100 with sampling
+			// skew and multi-engine adapters.
+			util = min(utils[strings.ToLower(luid)], 100)
 		}
 
 		snaps = append(snaps, GPUSnapshot{
@@ -393,7 +398,9 @@ func getDxgiGPUs() ([]GPUSnapshot, error) {
 			if desc.Flags&2 == 0 {
 				gpuName := windows.UTF16ToString(desc.Description[:])
 				vramBytes := uint64(desc.DedicatedVideoMemory)
-				luidStr := fmt.Sprintf("luid_0x%08x_0x%08x", desc.AdapterLuid.HighPart, desc.AdapterLuid.LowPart)
+				// HighPart is signed; formatting it as such would print a negative LUID
+				// that never matches the PDH instance name.
+				luidStr := fmt.Sprintf("luid_0x%08x_0x%08x", uint32(desc.AdapterLuid.HighPart), desc.AdapterLuid.LowPart) //nolint:gosec // G115: reinterpreting bits
 
 				gpus = append(gpus, GPUSnapshot{
 					Name:      gpuName,
