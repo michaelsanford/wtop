@@ -380,7 +380,7 @@ func queryNonNvidiaGPUs() []GPUSnapshot {
 			Name:      g.Name,
 			UtilPct:   util,
 			MemTotMiB: g.MemTotMiB,
-			Source:    GPUSourcePowerShell, // Keep as GPUSourcePowerShell so panels render it as fallback GPU
+			Source:    GPUSourcePDH,
 		})
 	}
 
