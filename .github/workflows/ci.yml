@@ -88,6 +88,12 @@ jobs:
       - name: go vet
         run: go vet ./...
 
+      # Snyk was removed in #44; this is the dependency and stdlib vulnerability
+      # gate now.  It reports only vulnerabilities whose code is reachable, and it
+      # runs on the Windows runner so the *_windows.go paths are what it analyses.
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
       # Generate the .syso files here too, so a malformed winres.json fails on the
       # PR rather than on a pushed tag.  Versions stay at 0.0.0.0 — only release.yml
       # stamps the real ones.  Keep the pin in sync with release.yml and the
@@ -116,3 +122,15 @@ jobs:
       - name: go test
         run: go test ./...
 
+  # Flags newly added dependencies with known vulnerabilities or disallowed
+  # licences in the PR diff itself, before they reach main.
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
