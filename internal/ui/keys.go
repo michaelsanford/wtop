@@ -1,6 +1,24 @@
 package ui
 
-import "github.com/charmbracelet/bubbles/key"
+import (
+	"github.com/charmbracelet/bubbles/key"
+	"github.com/charmbracelet/bubbles/table"
+)
+
+// tableKeyMap is the process table's navigation.  Every key reaches the table
+// before handleNormalKey sees it, and bubbles' default map binds d (half page
+// down), g (top), u, b, f, space and G — so [d] invert and [g] cycle GPU also
+// moved the selection.  Only keys the app does not use are bound here.
+var tableKeyMap = table.KeyMap{
+	LineUp:       key.NewBinding(key.WithKeys("up", "k")),
+	LineDown:     key.NewBinding(key.WithKeys("down", "j")),
+	PageUp:       key.NewBinding(key.WithKeys("pgup")),
+	PageDown:     key.NewBinding(key.WithKeys("pgdown")),
+	HalfPageUp:   key.NewBinding(key.WithKeys("ctrl+u")),
+	HalfPageDown: key.NewBinding(key.WithKeys("ctrl+d")),
+	GotoTop:      key.NewBinding(key.WithKeys("home")),
+	GotoBottom:   key.NewBinding(key.WithKeys("end")),
+}
 
 // KeyMap defines all keybindings for the application.
 type KeyMap struct {

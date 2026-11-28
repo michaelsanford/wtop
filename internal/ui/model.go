@@ -117,6 +117,7 @@ func New(coll collector.Collector) Model {
 		table.WithColumns(panels.BuildColumns(120, panels.SortColFor(int(SortByCPU)), initAsc)),
 		table.WithFocused(true),
 		table.WithHeight(10),
+		table.WithKeyMap(tableKeyMap),
 	)
 	tbl.SetStyles(panels.TableStyles())
 
