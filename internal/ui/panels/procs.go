@@ -93,6 +93,12 @@ func BuildColumns(termW, sortCol int, ascending bool) []table.Column {
 	if sortCol >= 0 && sortCol < len(titles) {
 		titles[sortCol] += " " + arrow // plain text — no lipgloss, avoids byte-vs-rune width mismatch
 	}
+	// MEM% and MEM MB are the same working set over a per-tick constant, so they
+	// share one ordering: the memory sort marks both rather than leaving MEM% the
+	// one numeric column that looks unsortable.  "MEM% ↓" fits memPctW.
+	if sortCol == ColMemMB {
+		titles[ColMemPct] += " " + arrow
+	}
 
 	return []table.Column{
 		{Title: titles[ColPID], Width: PidW},

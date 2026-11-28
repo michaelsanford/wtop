@@ -382,22 +382,54 @@ func TestBuildColumns_NameFloorsOnNarrowTerminals(t *testing.T) {
 func TestBuildColumns_SortArrowIsPlainText(t *testing.T) {
 	// Styling headers with lipgloss breaks bubbles/table alignment, because the
 	// ANSI bytes count against the column width.
-	cols := BuildColumns(120, ColMemMB, false)
-	if !strings.HasSuffix(cols[ColMemMB].Title, "↓") {
-		t.Errorf("descending sort should mark the column with ↓, got %q", cols[ColMemMB].Title)
+	cols := BuildColumns(120, ColCPU, false)
+	if !strings.HasSuffix(cols[ColCPU].Title, "↓") {
+		t.Errorf("descending sort should mark the column with ↓, got %q", cols[ColCPU].Title)
 	}
-	if strings.Contains(cols[ColMemMB].Title, "\x1b") {
-		t.Errorf("header contains ANSI escapes: %q", cols[ColMemMB].Title)
+	if strings.Contains(cols[ColCPU].Title, "\x1b") {
+		t.Errorf("header contains ANSI escapes: %q", cols[ColCPU].Title)
 	}
 
-	asc := BuildColumns(120, ColMemMB, true)
-	if !strings.HasSuffix(asc[ColMemMB].Title, "↑") {
-		t.Errorf("ascending sort should mark the column with ↑, got %q", asc[ColMemMB].Title)
+	asc := BuildColumns(120, ColCPU, true)
+	if !strings.HasSuffix(asc[ColCPU].Title, "↑") {
+		t.Errorf("ascending sort should mark the column with ↑, got %q", asc[ColCPU].Title)
 	}
 
 	for i, c := range cols {
-		if i != ColMemMB && (strings.Contains(c.Title, "↑") || strings.Contains(c.Title, "↓")) {
+		if i != ColCPU && (strings.Contains(c.Title, "↑") || strings.Contains(c.Title, "↓")) {
 			t.Errorf("column %d should carry no arrow, got %q", i, c.Title)
+		}
+	}
+}
+
+// MEM% and MEM MB order identically, so the memory sort marks both — and MEM%
+// stays unmarked under every other sort.
+func TestBuildColumns_MemorySortMarksBothMemoryColumns(t *testing.T) {
+	for _, asc := range []bool{false, true} {
+		arrow := "↓"
+		if asc {
+			arrow = "↑"
+		}
+		cols := BuildColumns(120, ColMemMB, asc)
+		for _, i := range []int{ColMemPct, ColMemMB} {
+			if !strings.HasSuffix(cols[i].Title, arrow) {
+				t.Errorf("asc=%v: column %d = %q, want %s", asc, i, cols[i].Title, arrow)
+			}
+			if w := len([]rune(cols[i].Title)); w > cols[i].Width {
+				t.Errorf("asc=%v: header %q (%d) overflows width %d", asc, cols[i].Title, w, cols[i].Width)
+			}
+		}
+		for i, c := range cols {
+			if i != ColMemPct && i != ColMemMB && strings.ContainsAny(c.Title, "↑↓") {
+				t.Errorf("asc=%v: column %d should carry no arrow, got %q", asc, i, c.Title)
+			}
+		}
+	}
+	for f := 0; f < 6; f++ {
+		if col := SortColFor(f); col != ColMemMB {
+			if t0 := BuildColumns(120, col, false)[ColMemPct].Title; t0 != "MEM%" {
+				t.Errorf("sort field %d marked MEM%%: %q", f, t0)
+			}
 		}
 	}
 }
