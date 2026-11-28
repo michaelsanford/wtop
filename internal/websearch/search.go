@@ -188,7 +188,14 @@ func searchURLFromTemplate(tmpl, query string) string {
 	if !strings.Contains(tmpl, searchTermsToken) {
 		return ""
 	}
-	u := strings.ReplaceAll(tmpl, searchTermsToken, url.QueryEscape(query))
+	// QueryEscape turns a space into "+", which is only a space in the query
+	// string; a template that puts the terms in the path ("/search/{searchTerms}")
+	// needs %20.
+	escaped := url.QueryEscape(query)
+	if q := strings.IndexByte(tmpl, '?'); q < 0 || strings.Index(tmpl, searchTermsToken) < q {
+		escaped = url.PathEscape(query)
+	}
+	u := strings.ReplaceAll(tmpl, searchTermsToken, escaped)
 	u = tidyQuery(stripPlaceholders(u))
 
 	parsed, err := url.Parse(u)
