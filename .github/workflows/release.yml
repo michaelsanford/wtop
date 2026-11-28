@@ -19,6 +19,7 @@ jobs:
   build:
     name: Build & Sign (${{ matrix.goarch }})
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read      # only the release job writes; these upload artifacts
       id-token: write     # cosign OIDC token exchange + attestation
@@ -108,6 +109,7 @@ jobs:
   sbom:
     name: Generate & Sign SBOM
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: build
     permissions:
       contents: read      # only the release job writes; these upload artifacts
@@ -184,6 +186,7 @@ jobs:
     name: Create Draft Release
     needs: [build, sbom]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
       issues: write
