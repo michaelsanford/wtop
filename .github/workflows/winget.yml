@@ -18,6 +18,7 @@ jobs:
   winget-update:
     name: Submit winget package update
     runs-on: windows-latest
+    timeout-minutes: 30
 
     steps:
       - name: Submit to winget
@@ -31,6 +32,7 @@ jobs:
     name: Draft downstream PR and open tracker
     needs: winget-update
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     if: github.event_name == 'release' # tag_name only exists on release events
     permissions:
       contents: read # release compare API
