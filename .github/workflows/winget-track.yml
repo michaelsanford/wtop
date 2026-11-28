@@ -168,7 +168,10 @@ jobs:
             if [ -n "$PR_COMMENTS" ] && [ "$PR_COMMENTS" != "[]" ]; then
               while read -r comment; do
                 CID=$(echo "$comment" | jq -r '.id')
-                C_BODY=$(echo "$comment" | jq -r '.body')
+                # Anyone can comment on a winget-pkgs PR; only the validation bots'
+                # comments are mirrored, with @-mentions defused, so a stranger
+                # cannot post phishing links or pings that appear to come from here.
+                C_BODY=$(echo "$comment" | jq -r '.body' | sed 's/@/@\&#8203;/g')
 
                 echo "$C_BODY" | grep -qiE "(Inconsistencies detected|Failed|Error|Reject|Missing|Validation Failed)" || continue
                 echo "$EXISTING_COMMENTS" | grep -Fq "Comment #$CID" && continue
@@ -181,7 +184,7 @@ jobs:
                 gh issue comment "$NUM" --repo "$REPO" --body "$FAILURE_COMMENT"
                 EXISTING_COMMENTS=$(printf '%s\n%s\n' "$EXISTING_COMMENTS" "$FAILURE_COMMENT")
                 echo "Issue #$NUM: forwarded downstream comment #$CID."
-              done < <(echo "$PR_COMMENTS" | jq -c '.[]')
+              done < <(echo "$PR_COMMENTS" | jq -c '.[] | select(.user.type == "Bot" or .user.login == "wingetbot")')
             fi
           done < <(echo "$TRACKERS")
 
