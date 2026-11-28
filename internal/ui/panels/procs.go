@@ -1,8 +1,9 @@
 package panels
 
 import (
+	"cmp"
 	"fmt"
-	"sort"
+	"slices"
 
 	"github.com/charmbracelet/bubbles/table"
 	"github.com/charmbracelet/lipgloss"
@@ -302,39 +303,51 @@ func dfsTreeRows(n *treeNode, prefix, connector string, sortBy int, ascending bo
 }
 
 // sortTreeNodes sorts a slice of treeNodes in-place by sortBy/ascending.
-// sortBy values mirror ui.SortField: 0=CPU, 1=MemMB, 2=PID, 3=Name, 4=DiskR,
-// 5=DiskW.  These are bare integers rather than the typed constants, so this
-// switch and buildSortedRows must be kept in step by hand.
 func sortTreeNodes(nodes []*treeNode, sortBy int, ascending bool) {
 	if len(nodes) < 2 {
 		return
 	}
-	sort.Slice(nodes, func(i, j int) bool {
-		a, b := nodes[i].proc, nodes[j].proc
-		var less bool
-		switch sortBy {
-		case 1:
-			less = a.MemMB < b.MemMB
-		case 2:
-			less = a.PID < b.PID
-		case 3:
-			less = CaseFoldLess(a.Name, b.Name)
-		case 4:
-			less = a.ReadBps < b.ReadBps
-		case 5:
-			less = a.WriteBps < b.WriteBps
-		default:
-			less = a.CPUPct < b.CPUPct
-		}
-		if ascending {
-			return less
-		}
-		return !less
+	slices.SortFunc(nodes, func(a, b *treeNode) int {
+		return CompareProcs(a.proc, b.proc, sortBy, ascending)
 	})
 }
 
+// CompareProcs orders two processes for the table, flat or tree.  sortBy values
+// mirror ui.SortField: 0=CPU, 1=MemMB, 2=PID, 3=Name, 4=DiskR, 5=DiskW.
+//
+// Equal keys fall back to ascending PID whichever way the sort runs.  Without a
+// tie-breaker the dozens of processes sitting at 0% CPU or 0 B/s came out in a
+// different order every tick, so the row under the cursor changed even when
+// nothing else had.
+func CompareProcs(a, b collector.ProcSnapshot, sortBy int, ascending bool) int {
+	var c int
+	switch sortBy {
+	case 1:
+		c = cmp.Compare(a.MemMB, b.MemMB)
+	case 2:
+		c = cmp.Compare(a.PID, b.PID)
+	case 3:
+		c = caseFoldCompare(a.Name, b.Name)
+	case 4:
+		c = cmp.Compare(a.ReadBps, b.ReadBps)
+	case 5:
+		c = cmp.Compare(a.WriteBps, b.WriteBps)
+	default:
+		c = cmp.Compare(a.CPUPct, b.CPUPct)
+	}
+	if c == 0 {
+		return cmp.Compare(a.PID, b.PID)
+	}
+	if !ascending {
+		return -c
+	}
+	return c
+}
+
 // CaseFoldLess compares two ASCII/UTF-8 strings case-insensitively without heap allocations.
-func CaseFoldLess(a, b string) bool {
+func CaseFoldLess(a, b string) bool { return caseFoldCompare(a, b) < 0 }
+
+func caseFoldCompare(a, b string) int {
 	n := min(len(a), len(b))
 	for i := 0; i < n; i++ {
 		ca, cb := a[i], b[i]
@@ -345,8 +358,8 @@ func CaseFoldLess(a, b string) bool {
 			cb += 'a' - 'A'
 		}
 		if ca != cb {
-			return ca < cb
+			return cmp.Compare(ca, cb)
 		}
 	}
-	return len(a) < len(b)
+	return cmp.Compare(len(a), len(b))
 }

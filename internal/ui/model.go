@@ -3,7 +3,8 @@ package ui
 import (
 	"fmt"
 	"os"
-	"sort"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -133,7 +134,7 @@ func New(coll collector.Collector) Model {
 	if coll != nil {
 		if snap, err := coll.Collect(); err == nil {
 			m.snap = snap
-			m.tbl.SetRows(m.buildRows())
+			m.refreshRows()
 		}
 	}
 
@@ -202,7 +203,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case snapshotMsg:
 		m.snap = msg.s
 		m.lastErr = nil
-		m.tbl.SetRows(m.buildRows())
+		m.refreshRows()
 		// Recompute table height now that we know the actual core count.
 		cpuH := panels.CPUHeight(len(msg.s.CPU.CorePcts), m.width)
 		m.tableH = computeTableHeight(m.height, cpuH)
@@ -249,17 +250,17 @@ func (m Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.SortInvert):
 		m.sortAsc = !m.sortAsc
 		m.tbl.SetColumns(panels.BuildColumns(m.width, panels.SortColFor(int(m.sortBy)), m.sortAsc))
-		m.tbl.SetRows(m.buildRows())
+		m.refreshRows()
 
 	case key.Matches(msg, m.keys.Sort):
 		m.sortBy = (m.sortBy + 1) % sortFieldCount
 		m.sortAsc = sortDefaultAsc[m.sortBy]
 		m.tbl.SetColumns(panels.BuildColumns(m.width, panels.SortColFor(int(m.sortBy)), m.sortAsc))
-		m.tbl.SetRows(m.buildRows())
+		m.refreshRows()
 
 	case key.Matches(msg, m.keys.Tree):
 		m.treeView = !m.treeView
-		m.tbl.SetRows(m.buildRows())
+		m.refreshRows()
 
 	case key.Matches(msg, m.keys.CycleGPU):
 		if n := len(m.snap.GPUs); n > 1 {
@@ -302,11 +303,23 @@ func (m Model) selectedRow() (int32, table.Row, bool) {
 		return 0, nil, false
 	}
 	row := rows[cur]
-	var pid int32
-	if _, err := fmt.Sscanf(row[0], "%d", &pid); err != nil {
+	pid := rowPID(row)
+	if pid <= 0 {
 		return 0, nil, false
 	}
 	return pid, row, true
+}
+
+// rowPID parses the PID cell of a rendered row, or returns 0.
+func rowPID(r table.Row) int32 {
+	if len(r) == 0 {
+		return 0
+	}
+	n, err := strconv.ParseInt(r[0], 10, 32)
+	if err != nil {
+		return 0
+	}
+	return int32(n)
 }
 
 func (m Model) handleConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -685,57 +698,40 @@ func (m Model) buildRows() []table.Row {
 }
 
 func buildSortedRows(procs []collector.ProcSnapshot, sortBy SortField, ascending bool) []table.Row {
-	sorted := make([]collector.ProcSnapshot, len(procs))
-	copy(sorted, procs)
-
-	switch sortBy {
-	case SortByCPU:
-		sort.Slice(sorted, func(i, j int) bool {
-			if ascending {
-				return sorted[i].CPUPct < sorted[j].CPUPct
-			}
-			return sorted[i].CPUPct > sorted[j].CPUPct
-		})
-	case SortByMem:
-		sort.Slice(sorted, func(i, j int) bool {
-			if ascending {
-				return sorted[i].MemMB < sorted[j].MemMB
-			}
-			return sorted[i].MemMB > sorted[j].MemMB
-		})
-	case SortByPID:
-		sort.Slice(sorted, func(i, j int) bool {
-			if ascending {
-				return sorted[i].PID < sorted[j].PID
-			}
-			return sorted[i].PID > sorted[j].PID
-		})
-	case SortByName:
-		sort.Slice(sorted, func(i, j int) bool {
-			if ascending {
-				return panels.CaseFoldLess(sorted[i].Name, sorted[j].Name)
-			}
-			return panels.CaseFoldLess(sorted[j].Name, sorted[i].Name)
-		})
-	case SortByDiskR:
-		sort.Slice(sorted, func(i, j int) bool {
-			if ascending {
-				return sorted[i].ReadBps < sorted[j].ReadBps
-			}
-			return sorted[i].ReadBps > sorted[j].ReadBps
-		})
-	case SortByDiskW:
-		sort.Slice(sorted, func(i, j int) bool {
-			if ascending {
-				return sorted[i].WriteBps < sorted[j].WriteBps
-			}
-			return sorted[i].WriteBps > sorted[j].WriteBps
-		})
-	default:
-		// No default sort, leave sorted as-is
-	}
-
+	sorted := slices.Clone(procs)
+	slices.SortFunc(sorted, func(a, b collector.ProcSnapshot) int {
+		return panels.CompareProcs(a, b, int(sortBy), ascending)
+	})
 	return panels.BuildRows(sorted)
+}
+
+// refreshRows rebuilds the table and keeps the cursor on the process it was on.
+//
+// bubbles/table stores the selection as a row index, and rows re-sort every
+// tick, so without this the highlight stayed put while the processes moved
+// under it — and [x] or [?] acted on whatever had slid into that row.  If the
+// process has gone, the cursor keeps its index.
+//
+// The cursor is moved with MoveUp/MoveDown rather than SetCursor: SetCursor
+// does not adjust the viewport offset, so a long jump left the selected row
+// off-screen.
+func (m *Model) refreshRows() {
+	pid, _, had := m.selectedRow()
+	rows := m.buildRows()
+	m.tbl.SetRows(rows)
+	if !had {
+		return
+	}
+	want := slices.IndexFunc(rows, func(r table.Row) bool { return rowPID(r) == pid })
+	if want < 0 {
+		return
+	}
+	switch d := want - m.tbl.Cursor(); {
+	case d > 0:
+		m.tbl.MoveDown(d)
+	case d < 0:
+		m.tbl.MoveUp(-d)
+	}
 }
 
 // currentGPU returns the snapshot, 0-based index, and total count to pass to
