@@ -2,9 +2,10 @@ package panels
 
 import (
 	"fmt"
+	"image/color"
 	"sort"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/michaelsanford/wtop/internal/collector"
 )
 
@@ -174,7 +175,7 @@ func volumeLine(v collector.VolumeSnapshot, inner int) string {
 // capBarColor uses higher thresholds than cpuBarColor.  Fullness is a standing
 // condition where 80 % is merely worth noting, while utilisation is instantaneous
 // and 80 % already means the device is struggling.
-func capBarColor(pct float64) lipgloss.Color {
+func capBarColor(pct float64) color.Color {
 	switch {
 	case pct >= 90:
 		return lipgloss.Color("9")

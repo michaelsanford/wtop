@@ -5,10 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/bubbles/table"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/table"
 	"github.com/michaelsanford/wtop/internal/collector"
-	"github.com/muesli/termenv"
 )
 
 // Everything in this package is a pure render function, so every benchmark here
@@ -25,24 +23,10 @@ var (
 	benchWidths = []int{80, 160}
 )
 
-// forceColor makes lipgloss emit real escape sequences for the duration of one
-// benchmark.
-//
-// Under `go test` stdout is not a terminal, so lipgloss detects no colour support
-// and every Render() call becomes a near-no-op that returns the input unchanged.
-// That skips exactly the work these benchmarks exist to measure — wtop always
-// runs in a colour terminal.  ANSI256 matches the 256-colour palette in
-// internal/ui/styles.go.
-//
-// Scoped to the benchmark rather than set in a TestMain so the package's tests,
-// several of which assert on plain-text output, keep running against the profile
-// they were written for.
-func forceColor(b *testing.B) {
-	b.Helper()
-	prev := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.ANSI256)
-	b.Cleanup(func() { lipgloss.SetColorProfile(prev) })
-}
+// No colour profile needs forcing here.  Lip Gloss v2's Render() always emits
+// full-fidelity ANSI and leaves downsampling to Bubble Tea's renderer, so every
+// benchmark measures real style application even though stdout is not a
+// terminal under `go test`.
 
 // benchProcs synthesises n processes.
 //
@@ -135,7 +119,6 @@ func BenchmarkCPU(b *testing.B) {
 	for _, cores := range []int{8, 16, 64, 128} {
 		for _, w := range benchWidths {
 			b.Run(fmt.Sprintf("cores=%d/w=%d", cores, w), func(b *testing.B) {
-				forceColor(b)
 				snap := benchCPUSnap(cores)
 				b.ReportAllocs()
 				b.ResetTimer()
@@ -150,7 +133,6 @@ func BenchmarkCPU(b *testing.B) {
 // renderBar is the hottest leaf on the render path — once per core, plus the Avg
 // bar, plus three more from the Mem panel and up to three from GPU.
 func BenchmarkRenderBar(b *testing.B) {
-	forceColor(b)
 	b.ReportAllocs()
 	for i := range b.N {
 		sinkBarStr = renderBar(float64(i%101), 40, colorGreen)
@@ -168,7 +150,6 @@ func BenchmarkMem(b *testing.B) {
 	}
 	for _, w := range []int{40, 80} {
 		b.Run(fmt.Sprintf("w=%d", w), func(b *testing.B) {
-			forceColor(b)
 			b.ReportAllocs()
 			for range b.N {
 				sinkPanel = Mem(snap, w, 0)
@@ -178,7 +159,6 @@ func BenchmarkMem(b *testing.B) {
 }
 
 func BenchmarkGPU(b *testing.B) {
-	forceColor(b)
 	snap := collector.GPUSnapshot{
 		Name: "NVIDIA GeForce RTX 4080", UtilPct: 72, MemUtilPct: 45,
 		MemUsedMiB: 8192, MemTotMiB: 16384, TempC: 61, PowerDrawW: 210,
@@ -197,7 +177,6 @@ func BenchmarkGPU(b *testing.B) {
 }
 
 func BenchmarkDisk(b *testing.B) {
-	forceColor(b)
 	disks := []collector.DiskSnapshot{
 		{Index: 0, Volumes: []string{"C:"}, ReadBytesPerSec: 12 << 20, WriteBytesPerSec: 3 << 20, BusyPct: 41},
 		{Index: 1, Volumes: []string{"D:"}, BusyPct: 3},
@@ -225,7 +204,6 @@ func BenchmarkDisk(b *testing.B) {
 func BenchmarkNet(b *testing.B) {
 	for _, n := range []int{1, 4, 16} {
 		b.Run(fmt.Sprintf("ifaces=%d", n), func(b *testing.B) {
-			forceColor(b)
 			snaps := make([]collector.NetSnapshot, 0, n)
 			for i := range n {
 				snaps = append(snaps, collector.NetSnapshot{
@@ -248,7 +226,6 @@ func BenchmarkNet(b *testing.B) {
 func BenchmarkRenderPanel(b *testing.B) {
 	for _, n := range []int{10, 40} {
 		b.Run(fmt.Sprintf("lines=%d", n), func(b *testing.B) {
-			forceColor(b)
 			lines := make([]string, n)
 			for i := range lines {
 				lines[i] = fmt.Sprintf("line %d with some representative content", i)

@@ -3,7 +3,7 @@ package ui
 import (
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/michaelsanford/wtop/internal/collector"
 )
 
@@ -71,7 +71,7 @@ func TestSearchKey_SurvivesAnEmptySnapshot(t *testing.T) {
 	m := New(fixedCollector{empty})
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	mm := updated.(Model)
-	updated, _ = mm.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+	updated, _ = mm.Update(runeKey('?'))
 	if mm := updated.(Model); mm.lastErr != nil || mm.flash != "" {
 		t.Errorf("[?] with no rows set an error: %v %q", mm.lastErr, mm.flash)
 	}
@@ -82,7 +82,7 @@ func TestSearchKey_SurvivesAnEmptySnapshot(t *testing.T) {
 func TestSearchKey_IgnoresRepeatsWhileInFlight(t *testing.T) {
 	m := New(fixedCollector{viewFixture()})
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
-	updated, first := updated.(Model).Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+	updated, first := updated.(Model).Update(runeKey('?'))
 	if first == nil {
 		t.Fatal("first [?] launched nothing")
 	}
@@ -90,7 +90,7 @@ func TestSearchKey_IgnoresRepeatsWhileInFlight(t *testing.T) {
 	if !mm.searching {
 		t.Fatal("search not marked in flight")
 	}
-	if _, again := mm.handleNormalKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}}); again != nil {
+	if _, again := mm.handleNormalKey(runeKey('?')); again != nil {
 		t.Error("a repeated [?] launched a second search")
 	}
 	updated, _ = mm.Update(searchResultMsg{})
@@ -103,7 +103,7 @@ func TestSearchKey_DoesNotDisturbTheModel(t *testing.T) {
 	m := New(fixedCollector{viewFixture()})
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	before := updated.(Model)
-	updated, _ = before.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+	updated, _ = before.Update(runeKey('?'))
 	after := updated.(Model)
 	if after.confirming {
 		t.Error("[?] opened the kill confirmation")

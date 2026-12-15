@@ -3,7 +3,7 @@ package panels
 import (
 	"fmt"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/michaelsanford/wtop/internal/collector"
 )

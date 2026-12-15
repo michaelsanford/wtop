@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/michaelsanford/wtop/internal/collector"
 	"github.com/michaelsanford/wtop/internal/ui/panels"
 )
@@ -235,7 +235,7 @@ func TestView_FitsTerminal(t *testing.T) {
 			updated, _ = mm.Update(snapshotMsg{snap})
 			mm = updated.(Model)
 
-			got := lipgloss.Height(mm.View())
+			got := lipgloss.Height(mm.View().Content)
 			if got == h {
 				continue
 			}
@@ -440,12 +440,12 @@ func TestRotation_PreservesViewHeight(t *testing.T) {
 			mm = updated.(Model)
 
 			for rot := 0; rot < int(rotationCount); rot++ {
-				got := lipgloss.Height(mm.View())
+				got := lipgloss.Height(mm.View().Content)
 				floored := computeTableHeight(h, panels.CPUHeight(len(snap.CPU.CorePcts), w)) == 3
 				if got != h && !floored {
 					t.Errorf("terminal %dx%d rotation %d: view is %d rows, want %d", w, h, rot, got, h)
 				}
-				updated, _ = mm.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
+				updated, _ = mm.Update(runeKey('i'))
 				mm = updated.(Model)
 			}
 		}
@@ -478,7 +478,7 @@ func TestRotation_IsANoOpWhenEverySlotIsVisible(t *testing.T) {
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 200, Height: 40})
 	mm := updated.(Model)
 	before := mm.rotIdx
-	updated, _ = mm.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
+	updated, _ = mm.Update(runeKey('i'))
 	if got := updated.(Model).rotIdx; got != before {
 		t.Errorf("rotation advanced to %d at a width where nothing is hidden", got)
 	}
@@ -486,7 +486,7 @@ func TestRotation_IsANoOpWhenEverySlotIsVisible(t *testing.T) {
 	m = New(fixedCollector{snap})
 	updated, _ = m.Update(tea.WindowSizeMsg{Width: 100, Height: 40})
 	mm = updated.(Model)
-	updated, _ = mm.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
+	updated, _ = mm.Update(runeKey('i'))
 	if got := updated.(Model).rotIdx; got == before {
 		t.Error("rotation did not advance at a width where panels are hidden")
 	}
@@ -498,9 +498,9 @@ func TestRotation_SurvivesAnEmptySnapshot(t *testing.T) {
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	mm := updated.(Model)
 	for i := 0; i < int(rotationCount)*2; i++ {
-		updated, _ = mm.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
+		updated, _ = mm.Update(runeKey('i'))
 		mm = updated.(Model)
-		if got := mm.View(); got == "" {
+		if got := mm.View().Content; got == "" {
 			t.Fatal("view collapsed with no sensors present")
 		}
 	}

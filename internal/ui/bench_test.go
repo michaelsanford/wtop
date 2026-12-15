@@ -6,11 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/bubbles/table"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/table"
+	tea "charm.land/bubbletea/v2"
 	"github.com/michaelsanford/wtop/internal/collector"
-	"github.com/muesli/termenv"
 )
 
 // These benchmarks cover the per-frame and per-tick paths of the root model.
@@ -23,23 +21,10 @@ var (
 	sinkModel tea.Model
 )
 
-// forceColor makes lipgloss emit real escape sequences for the duration of one
-// benchmark.
-//
-// Under `go test` stdout is not a terminal, so lipgloss detects no colour support
-// and Render() returns its input unchanged.  Two things then go unmeasured: the
-// style application itself, and — because nothing emits ANSI — the regex work in
-// stripANSI that extendSelectedRow does on every line of the table.  Forcing
-// ANSI256 (the palette internal/ui/styles.go uses) restores both.
-//
-// Scoped per-benchmark rather than set in a TestMain, so the package's tests keep
-// running against the profile they were written for.
-func forceColor(b *testing.B) {
-	b.Helper()
-	prev := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.ANSI256)
-	b.Cleanup(func() { lipgloss.SetColorProfile(prev) })
-}
+// No colour profile needs forcing here.  Lip Gloss v2's Render() always emits
+// full-fidelity ANSI and leaves downsampling to Bubble Tea's renderer, so the
+// style application and the stripANSI work in extendSelectedRow are measured
+// even though stdout is not a terminal under `go test`.
 
 // benchCollector is a stand-in for defaultCollector.  collector.Collector is an
 // exported single-method interface, which is what makes a full View() benchmark
@@ -153,12 +138,11 @@ func BenchmarkModelView(b *testing.B) {
 				name = fmt.Sprintf("tree/%dx%d", dim.w, dim.h)
 			}
 			b.Run(name, func(b *testing.B) {
-				forceColor(b)
 				m := benchModel(dim.w, dim.h, tree)
 				b.ReportAllocs()
 				b.ResetTimer()
 				for range b.N {
-					sinkView = m.View()
+					sinkView = m.View().Content
 				}
 			})
 		}
@@ -232,7 +216,6 @@ func BenchmarkExtendSelectedRow(b *testing.B) {
 		b.Run(p.name, func(b *testing.B) {
 			// Set before the view is captured: it has to contain the per-cell ANSI
 			// resets that are the whole reason this function exists.
-			forceColor(b)
 			m := base
 			m.tbl.SetCursor(p.row)
 			view := m.tbl.View()
@@ -253,7 +236,6 @@ func BenchmarkExtendSelectedRow(b *testing.B) {
 }
 
 func BenchmarkStatusBar(b *testing.B) {
-	forceColor(b)
 	m := benchModel(160, 50, false)
 	b.ReportAllocs()
 	for range b.N {

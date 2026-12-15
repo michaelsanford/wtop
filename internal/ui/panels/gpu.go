@@ -3,7 +3,7 @@ package panels
 import (
 	"fmt"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/michaelsanford/wtop/internal/collector"
 )
@@ -42,7 +42,7 @@ func GPU(snap collector.GPUSnapshot, idx, total int, width, height int) string {
 
 		if snap.MemTotMiB > 0 {
 			vramPct := float64(snap.MemUsedMiB) / float64(snap.MemTotMiB) * 100
-			vramBar := renderBar(vramPct, barW, "12")
+			vramBar := renderBar(vramPct, barW, lipgloss.Color("12"))
 			lines = append(lines, fmt.Sprintf("%-10s [%s %3.0f%%]", "VRAM", vramBar, vramPct))
 			lines = append(lines, fmt.Sprintf("           %d / %d MiB", snap.MemUsedMiB, snap.MemTotMiB))
 		}

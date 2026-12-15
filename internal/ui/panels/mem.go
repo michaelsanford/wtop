@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/michaelsanford/wtop/internal/collector"
 )
 
@@ -47,8 +47,8 @@ func Mem(snap collector.MemSnapshot, width, height int) string {
 		}
 
 		ramBar := renderMemCompositionBar(inUse, snap.ModifiedBytes, snap.StandbyBytes, snap.RAMTotalBytes, barW)
-		cmtBar := renderBar(commitPct, barW, "13")
-		swapBar := renderBar(snap.SwapPct, barW, "14")
+		cmtBar := renderBar(commitPct, barW, lipgloss.Color("13"))
+		swapBar := renderBar(snap.SwapPct, barW, lipgloss.Color("14"))
 
 		legend = fmt.Sprintf("%s in use  %s modified  %s standby",
 			lipgloss.NewStyle().Foreground(lipgloss.Color("10")).Render("█"),
@@ -65,7 +65,7 @@ func Mem(snap collector.MemSnapshot, width, height int) string {
 	} else {
 		// ── Linux / other: used | cached | buffers ───────────────────────────
 		ramBar := renderMemBar(snap.RAMUsedBytes, snap.RAMCachedBytes, snap.RAMBuffersBytes, snap.RAMTotalBytes, barW)
-		swapBar := renderBar(snap.SwapPct, barW, "14")
+		swapBar := renderBar(snap.SwapPct, barW, lipgloss.Color("14"))
 
 		legend = fmt.Sprintf("%s used  %s cached  %s buffers",
 			lipgloss.NewStyle().Foreground(lipgloss.Color("10")).Render("█"),

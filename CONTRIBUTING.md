@@ -23,7 +23,16 @@ cmd/wtop  ──►  internal/ui  ──►  internal/collector
 
 1. **`internal/collector`**: Produces immutable `Snapshot` structs containing CPU, memory, GPU, network, and process metrics. Contains zero UI or styling logic.
 2. **`internal/ui`**: Root Bubble Tea `Model` handling key navigation, state management, sorting, and layout arithmetic.
-3. **`internal/ui/panels`**: Pure render functions (CPU gauges, memory/GPU bars, process table) taking metrics and viewport dimensions and returning Lipgloss-styled strings.
+3. **`internal/ui/panels`**: Pure render functions (CPU gauges, memory/GPU bars, process table) taking metrics and viewport dimensions and returning Lip Gloss-styled strings.
+
+The UI is built on the Charm v2 modules: [Bubble Tea](https://pkg.go.dev/charm.land/bubbletea/v2)
+(`charm.land/bubbletea/v2`), [Bubbles](https://pkg.go.dev/charm.land/bubbles/v2) (`charm.land/bubbles/v2`)
+and [Lip Gloss](https://pkg.go.dev/charm.land/lipgloss/v2) (`charm.land/lipgloss/v2`). Two v2 behaviours
+matter for layout work:
+
+* `View()` returns a `tea.View`; the alternate screen and mouse mode are fields on it, not program options.
+* Lip Gloss `Width()` and `Height()` include the border, so a bordered box sized to `w` is `w` cells wide
+  outright. `Render()` always emits full-colour ANSI; Bubble Tea downsamples to the terminal's profile.
 
 ---
 

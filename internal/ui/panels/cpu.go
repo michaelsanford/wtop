@@ -2,10 +2,11 @@ package panels
 
 import (
 	"fmt"
+	"image/color"
 	"strconv"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/michaelsanford/wtop/internal/collector"
 )
 
@@ -127,7 +128,7 @@ func renderCoreCell(idx int, pct float64, cellW, labelW int) string {
 	return fmt.Sprintf("%*d[%s %3.0f%%]", labelW, idx+1, bar, pct)
 }
 
-func cpuBarColor(pct float64) lipgloss.Color {
+func cpuBarColor(pct float64) color.Color {
 	switch {
 	case pct > 85:
 		return colorRed
@@ -138,7 +139,7 @@ func cpuBarColor(pct float64) lipgloss.Color {
 	}
 }
 
-func renderBar(pct float64, width int, color lipgloss.Color) string {
+func renderBar(pct float64, width int, c color.Color) string {
 	if width <= 0 {
 		return ""
 	}
@@ -150,5 +151,5 @@ func renderBar(pct float64, width int, color lipgloss.Color) string {
 		filled = 0
 	}
 	bar := strings.Repeat("█", filled) + strings.Repeat("░", width-filled)
-	return lipgloss.NewStyle().Foreground(color).Render(bar)
+	return lipgloss.NewStyle().Foreground(c).Render(bar)
 }
