@@ -41,6 +41,12 @@ This project is a local Windows TUI application with no network-facing component
 
 ...are in scope and welcome.
 
+### Hardening already in place
+
+- **Names are untrusted.** Process, GPU and network-interface names are sanitized before display. Control characters (including escape sequences) and bidi/invisible format characters are replaced with `�`, so a process with a crafted image name can neither write to your terminal nor make the kill confirmation show a different name.
+- **No browser launch while elevated.** The default browser is resolved from registry keys any unelevated process of the same user can rewrite. An elevated `wtop` therefore refuses `?` (web search) rather than start that executable at high integrity.
+- **Kill is pinned to a process.** It checks the process creation time, so it can never land on a recycled PID.
+
 ## Bug Bounty
 
 There is **no bug bounty program**. This is a personal open-source project maintained without commercial backing.

@@ -28,11 +28,21 @@ const (
 // http://name.exe/ — so their configured engine is read out of the profile and
 // the URL is built here.
 func open(query string) error {
+	// Checked before anything is read from the registry or a browser profile:
+	// see ErrElevated.  Do not relax this without a de-elevated launch path.
+	if isElevated() {
+		return ErrElevated
+	}
 	launchMu.Lock()
 	defer launchMu.Unlock()
 	restore := normalPriority()
 	defer restore()
 	return openAtNormalPriority(query)
+}
+
+// isElevated reports whether wtop's token is elevated.  A var so tests can stub it.
+var isElevated = func() bool {
+	return windows.GetCurrentProcessToken().IsElevated()
 }
 
 // launchMu serialises searches so that one restoring wtop's priority cannot
