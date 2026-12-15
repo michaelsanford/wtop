@@ -171,7 +171,7 @@ const (
 
 type defaultCollector struct {
 	mu           sync.Mutex
-	prevNetBytes map[string][2]uint64 // iface → [sent, recv]
+	prevNetBytes map[uint64][2]uint64 // interface key → [sent, recv]; see collectNetNative
 	prevNetTime  time.Time
 
 	gpus    cachedSensor[[]GPUSnapshot]
@@ -183,7 +183,7 @@ type defaultCollector struct {
 // visible Collect() call returns quickly.
 func New() Collector {
 	c := &defaultCollector{
-		prevNetBytes: make(map[string][2]uint64),
+		prevNetBytes: make(map[uint64][2]uint64),
 	}
 	go c.warmup()
 	return c
@@ -216,7 +216,7 @@ func (c *defaultCollector) Collect() Snapshot {
 		cpuSnap  CPUSnapshot
 		memSnap  MemSnapshot
 		netSnap  []NetSnapshot
-		newBytes map[string][2]uint64
+		newBytes map[uint64][2]uint64
 		newTime  time.Time
 		procs    []ProcSnapshot
 		disks    []DiskSnapshot
