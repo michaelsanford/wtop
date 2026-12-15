@@ -3,6 +3,7 @@
 package websearch
 
 import (
+	"errors"
 	"testing"
 
 	"golang.org/x/sys/windows"
@@ -29,5 +30,18 @@ func TestNormalPriority_LiftsAndRestoresBelowNormal(t *testing.T) {
 	restore()
 	if got, _ := windows.GetPriorityClass(self); got != windows.BELOW_NORMAL_PRIORITY_CLASS {
 		t.Errorf("after launch: priority class %#x, want BELOW_NORMAL restored", got)
+	}
+}
+
+// An elevated wtop must never launch a browser: the executable is chosen by
+// HKCU/HKCR values any unelevated process can rewrite.  open returns before
+// touching the registry, so this test launches nothing.
+func TestOpen_RefusesWhenElevated(t *testing.T) {
+	orig := isElevated
+	t.Cleanup(func() { isElevated = orig })
+	isElevated = func() bool { return true }
+
+	if err := open("notepad.exe"); !errors.Is(err, ErrElevated) {
+		t.Fatalf("open while elevated = %v, want ErrElevated", err)
 	}
 }

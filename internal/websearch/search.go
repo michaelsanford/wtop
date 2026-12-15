@@ -25,6 +25,12 @@ const searchTermsToken = "{searchTerms}"
 // ErrEmptyQuery is returned when there is nothing to search for.
 var ErrEmptyQuery = errors.New("empty search query")
 
+// ErrElevated is returned when wtop is running elevated.  The browser is resolved
+// from HKCU and HKCR, both writable by any unelevated process of the same user,
+// so launching it from an elevated wtop would run a path of that process's
+// choosing at high integrity — a UAC bypass.
+var ErrElevated = errors.New("web search disabled while elevated")
+
 // Search opens a web search for query in the default browser.
 func Search(query string) error {
 	q := sanitizeQuery(query)
