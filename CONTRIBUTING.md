@@ -23,14 +23,23 @@ cmd/wtop  ──►  internal/ui  ──►  internal/collector
 
 1. **`internal/collector`**: Produces immutable `Snapshot` structs containing CPU, memory, GPU, network, and process metrics. Contains zero UI or styling logic.
 2. **`internal/ui`**: Root Bubble Tea `Model` handling key navigation, state management, sorting, and layout arithmetic.
-3. **`internal/ui/panels`**: Pure render functions (CPU gauges, memory/GPU bars, process table) taking metrics and viewport dimensions and returning Lipgloss-styled strings.
+3. **`internal/ui/panels`**: Pure render functions (CPU gauges, memory/GPU bars, process table) taking metrics and viewport dimensions and returning Lip Gloss-styled strings.
+
+The UI is built on the Charm v2 modules: [Bubble Tea](https://pkg.go.dev/charm.land/bubbletea/v2)
+(`charm.land/bubbletea/v2`), [Bubbles](https://pkg.go.dev/charm.land/bubbles/v2) (`charm.land/bubbles/v2`)
+and [Lip Gloss](https://pkg.go.dev/charm.land/lipgloss/v2) (`charm.land/lipgloss/v2`). Two v2 behaviours
+matter for layout work:
+
+* `View()` returns a `tea.View`; the alternate screen and mouse mode are fields on it, not program options.
+* Lip Gloss `Width()` and `Height()` include the border, so a bordered box sized to `w` is `w` cells wide
+  outright. `Render()` always emits full-colour ANSI; Bubble Tea downsamples to the terminal's profile.
 
 ---
 
 ## Development Setup
 
 ### Prerequisites
-* **Go 1.27.4+**
+* **Go 1.27.5+**
 * **Windows 10 / 11** (AMD64 or ARM64)
 * **PowerShell 7+** (Recommended)
 
@@ -105,7 +114,7 @@ So when you change the `go` directive in `go.mod`, in the same commit:
 
    An exit code of `0` accompanied by typechecking errors on stderr means the run was worthless.
 
-Current pairing: **Go 1.27.4** with **golangci-lint v2.15.0** (v2.13.2 cannot decode the export data of a
+Current pairing: **Go 1.27.5** with **golangci-lint v2.16.0** (v2.13.2 cannot decode the export data of a
 Go 1.27.4 standard library, whichever toolchain builds it).
 
 ---

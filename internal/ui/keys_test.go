@@ -6,12 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/bubbles/key"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
 	"github.com/michaelsanford/wtop/internal/collector"
 )
 
-func runeKey(r rune) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}} }
+func runeKey(r rune) tea.KeyPressMsg { return tea.KeyPressMsg{Code: r, Text: string(r)} }
 
 // Every key reaches the table before the app's own handler, so an app key the
 // table also binds silently moves the selection — [d] and [g] used to.
@@ -64,7 +64,7 @@ func TestSelection_FollowsPIDAcrossResort(t *testing.T) {
 	if got, _, _ := after.selectedRow(); got != pid {
 		t.Errorf("selection moved from PID %d to %d after a re-sort", pid, got)
 	}
-	if !strings.Contains(after.View(), "99.0") {
+	if !strings.Contains(after.View().Content, "99.0") {
 		t.Error("selected row is not on screen after following it")
 	}
 }

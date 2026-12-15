@@ -1,8 +1,8 @@
 package ui
 
 import (
-	"github.com/charmbracelet/bubbles/key"
-	"github.com/charmbracelet/bubbles/table"
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/table"
 )
 
 // tableKeyMap is the process table's navigation.  Every key reaches the table

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/michaelsanford/wtop/internal/collector"
 	"github.com/michaelsanford/wtop/internal/ui"
 )
@@ -22,11 +22,9 @@ func main() {
 	coll := collector.New()
 	model := ui.New(coll)
 
-	p := tea.NewProgram(
-		model,
-		tea.WithAltScreen(),
-		tea.WithMouseCellMotion(),
-	)
+	// The alternate screen and mouse capture are declared on the tea.View that
+	// ui.Model.View returns; Bubble Tea v2 has no program options for them.
+	p := tea.NewProgram(model)
 
 	if _, err := p.Run(); err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "wtop: %v\n", err)

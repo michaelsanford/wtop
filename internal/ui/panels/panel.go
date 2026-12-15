@@ -3,7 +3,7 @@ package panels
 import (
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -25,14 +25,17 @@ func RenderPanel(lines []string, width, height int) string {
 	}
 	lines = fit(lines, width-panelChromeW)
 
+	// Lip Gloss v2 sizes the block border-inclusive: Width and Height count the
+	// border, where v1 added it outside.  width is already the outer width, and
+	// height (the inner line count) gets the top and bottom border added back.
 	content := strings.Join(lines, "\n")
 	style := lipgloss.NewStyle().
 		BorderStyle(lipgloss.RoundedBorder()).
 		BorderForeground(colorBorder).
 		Padding(0, 1).
-		Width(width - 2)
+		Width(width)
 	if height > 0 {
-		style = style.Height(height)
+		style = style.Height(height + 2)
 	}
 	return style.Render(content)
 }

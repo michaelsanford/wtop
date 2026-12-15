@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/key"
-	"github.com/charmbracelet/bubbles/table"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/table"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/michaelsanford/wtop/internal/collector"
 	"github.com/michaelsanford/wtop/internal/ui/panels"
@@ -203,6 +203,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.height = msg.Height
 		cpuH := panels.CPUHeight(len(m.snap.CPU.CorePcts), m.width)
 		m.tableH = computeTableHeight(m.height, cpuH)
+		// bubbles v2's viewport renders nothing at all until it has a width, and
+		// clips rows to it; v1 drew rows at their natural width when unset.
+		m.tbl.SetWidth(m.width)
 		m.tbl.SetHeight(m.tableH)
 		m.tbl.SetColumns(panels.BuildColumns(msg.Width, panels.SortColFor(int(m.sortBy)), m.sortAsc))
 		return m, tea.Batch(cmds...)
@@ -248,7 +251,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, tea.Batch(cmds...)
 
-	case tea.KeyMsg:
+	// KeyPressMsg rather than the KeyMsg interface: v2 also delivers key
+	// releases, and matching both would run every action twice per keystroke.
+	case tea.KeyPressMsg:
 		var newModel tea.Model
 		var keyCmd tea.Cmd
 		if m.confirming {
@@ -265,7 +270,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, tea.Batch(cmds...)
 }
 
-func (m Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch {
 	case key.Matches(msg, m.keys.Quit):
 		return m, tea.Quit
@@ -391,7 +396,7 @@ func rowPID(r table.Row) int32 {
 	return int32(n)
 }
 
-func (m Model) handleConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) handleConfirmKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch {
 	case key.Matches(msg, m.keys.Confirm):
 		m.confirming = false
@@ -402,7 +407,19 @@ func (m Model) handleConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m Model) View() string {
+// View declares the frame and the terminal modes it needs.  The alternate screen
+// and cell-motion mouse capture used to be tea.WithAltScreen and
+// tea.WithMouseCellMotion on the program; v2 takes them from every View instead.
+func (m Model) View() tea.View {
+	v := tea.NewView(m.render())
+	v.AltScreen = true
+	v.MouseMode = tea.MouseModeCellMotion
+	return v
+}
+
+// render returns the frame's content.  Kept separate from View so the tests can
+// measure the rendered text directly.
+func (m Model) render() string {
 	if m.width == 0 {
 		return "Initialising…"
 	}
