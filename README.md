@@ -44,7 +44,8 @@ A self-contained, single-binary terminal system monitor for Windows, inspired by
 
 | Key            | Action                                        |
 |----------------|-----------------------------------------------|
-| `q` / `Ctrl+C` | Quit                                          |
+| `h` / `F1`     | Show every key (the status bar drops hints on narrow terminals) |
+| `q` / `Ctrl+C` | Quit (`Ctrl+C` also works from the kill prompt and help) |
 | `↑` / `↓`, `k` / `j` | Scroll process list                     |
 | `PgUp` / `PgDn`, `Ctrl+U` / `Ctrl+D`, `Home` / `End` | Page, half-page, jump to top / bottom |
 | `s`            | Cycle sort column (CPU% → MEM → PID → Name → DISK R → DISK W) |
@@ -55,6 +56,22 @@ A self-contained, single-binary terminal system monitor for Windows, inspired by
 | `g`            | Cycle GPUs (if multiple)                      |
 | `i`            | Cycle the I/O panel (GPU → Network → Disk)    |
 | `y` / `n`, `Esc` | Confirm / cancel a pending kill             |
+
+`wtop` does not capture the mouse, so your terminal's own drag-to-select works for copying a PID or
+process name.
+
+## Usage
+
+```text
+wtop [flags]
+
+  -interval duration   refresh interval, e.g. 500ms or 2s (minimum 250ms) (default 1s)
+  -version             print the version and exit
+  -h, -help            show usage
+```
+
+Flags take one or two dashes (`-version` and `--version` both work). The GPU and disk-capacity
+readings refresh on their own slower schedules (5 s and 30 s) whatever the interval.
 
 ## Layout
 

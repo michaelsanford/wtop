@@ -25,4 +25,8 @@ var (
 	styleConfirmTitle = lipgloss.NewStyle().
 				Bold(true).
 				Foreground(colorYellow)
+
+	styleHelpKey = lipgloss.NewStyle().
+			Bold(true).
+			Foreground(colorWhite)
 )
