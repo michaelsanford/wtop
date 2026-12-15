@@ -16,7 +16,7 @@ func runeKey(r rune) tea.KeyPressMsg { return tea.KeyPressMsg{Code: r, Text: str
 // Every key reaches the table before the app's own handler, so an app key the
 // table also binds silently moves the selection — [d] and [g] used to.
 func TestAppKeys_DoNotMoveTheCursor(t *testing.T) {
-	for _, r := range []rune{'s', 'd', 'g', 'i', 't', 'h'} {
+	for _, r := range []rune{'s', 'd', 'g', 'i', 't', 'h', 'z'} {
 		m := New(fixedCollector{viewFixture()})
 		updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 		mm := updated.(Model)
@@ -151,7 +151,7 @@ func TestTableKeyMap_DisjointFromAppKeys(t *testing.T) {
 	app := []key.Binding{
 		defaultKeyMap.Sort, defaultKeyMap.SortInvert, defaultKeyMap.CycleGPU,
 		defaultKeyMap.CycleIO, defaultKeyMap.Tree, defaultKeyMap.Kill,
-		defaultKeyMap.Search, defaultKeyMap.Help, defaultKeyMap.Confirm, defaultKeyMap.Cancel, defaultKeyMap.Quit,
+		defaultKeyMap.Search, defaultKeyMap.Help, defaultKeyMap.Pause, defaultKeyMap.Confirm, defaultKeyMap.Cancel, defaultKeyMap.Quit,
 	}
 	tbl := []key.Binding{
 		tableKeyMap.LineUp, tableKeyMap.LineDown, tableKeyMap.PageUp, tableKeyMap.PageDown,

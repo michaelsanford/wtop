@@ -143,3 +143,61 @@ func TestWithInterval_Clamps(t *testing.T) {
 		t.Errorf("3s became %s", got)
 	}
 }
+
+// [z] freezes the display so a terminal selection survives: a snapshot that
+// arrives while paused must change nothing on screen, and resuming must show
+// the newest one rather than the stale frame.
+func TestPause_FreezesRowsAndResumesWithLatest(t *testing.T) {
+	m := sized(120, 40)
+	before := m.render()
+
+	m, _ = press(m, runeKey('z'))
+	if !m.paused {
+		t.Fatal("[z] did not pause")
+	}
+	frozen := m.render()
+
+	next := viewFixture()
+	next.Procs[0].CPUPct = 99 // would re-sort to the top
+	next.Procs[0].Name = "jumped-to-the-top.exe"
+	updated, _ := m.Update(snapshotMsg{next})
+	m = updated.(Model)
+	if got := m.render(); got != frozen {
+		t.Error("a snapshot changed the screen while paused")
+	}
+	if strings.Contains(stripANSI(m.render()), "jumped-to-the-top.exe") {
+		t.Error("held snapshot leaked into the view")
+	}
+	if !strings.Contains(stripANSI(m.statusBar()), "PAUSED") {
+		t.Errorf("status bar does not say PAUSED: %q", stripANSI(m.statusBar()))
+	}
+	if frozen == before {
+		t.Error("pausing did not mark the status bar")
+	}
+
+	m, _ = press(m, runeKey('z'))
+	if m.paused || m.held != nil {
+		t.Fatal("[z] did not resume")
+	}
+	if !strings.Contains(stripANSI(m.render()), "jumped-to-the-top.exe") {
+		t.Error("resume did not show the snapshot that arrived during the pause")
+	}
+}
+
+// Collection carries on while paused, so baselines stay fresh.
+func TestPause_KeepsCollecting(t *testing.T) {
+	m, _ := press(sized(120, 40).WithInterval(MinInterval), runeKey('z'))
+	updated, cmd := m.Update(tickMsg{})
+	if !updated.(Model).collecting || batchLen(cmd) != 2 {
+		t.Error("tick while paused did not collect")
+	}
+}
+
+func TestStatusBar_PausedNeverExceedsWidth(t *testing.T) {
+	for _, w := range []int{20, 40, 50, 69, 70, 90, 100, 120, 200} {
+		m, _ := press(sized(w, 30), runeKey('z'))
+		if got := lipgloss.Width(m.statusBar()); got > w {
+			t.Errorf("width %d: paused status bar is %d cells", w, got)
+		}
+	}
+}

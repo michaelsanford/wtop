@@ -32,6 +32,7 @@ type KeyMap struct {
 	Kill       key.Binding
 	Search     key.Binding
 	Help       key.Binding
+	Pause      key.Binding
 	Confirm    key.Binding
 	Cancel     key.Binding
 	Quit       key.Binding
@@ -78,6 +79,13 @@ var defaultKeyMap = KeyMap{
 		key.WithKeys("h", "f1"),
 		key.WithHelp("h / F1", "this help"),
 	),
+	// z, as in htop.  A terminal never tells the program a selection is in
+	// progress, and Windows Terminal (unlike conhost's "Select" mode) does not
+	// block output while one is, so rows re-sorted under the mouse.
+	Pause: key.NewBinding(
+		key.WithKeys("z"),
+		key.WithHelp("z", "pause updates (to select and copy text)"),
+	),
 	Confirm: key.NewBinding(
 		key.WithKeys("y"),
 		key.WithHelp("y", "confirm"),
@@ -102,6 +110,6 @@ func helpBindings(k KeyMap) []key.Binding {
 		tableKeyMap.HalfPageUp, tableKeyMap.HalfPageDown,
 		tableKeyMap.GotoTop, tableKeyMap.GotoBottom,
 		k.Sort, k.SortInvert, k.Tree, k.CycleIO, k.CycleGPU,
-		k.Kill, k.Search, k.Help, k.Quit,
+		k.Kill, k.Search, k.Pause, k.Help, k.Quit,
 	}
 }

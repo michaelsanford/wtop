@@ -45,6 +45,7 @@ A self-contained, single-binary terminal system monitor for Windows, inspired by
 | Key            | Action                                        |
 |----------------|-----------------------------------------------|
 | `h` / `F1`     | Show every key (the status bar drops hints on narrow terminals) |
+| `z`            | Pause updates so you can select and copy text; `z` again resumes |
 | `q` / `Ctrl+C` | Quit (`Ctrl+C` also works from the kill prompt and help) |
 | `↑` / `↓`, `k` / `j` | Scroll process list                     |
 | `PgUp` / `PgDn`, `Ctrl+U` / `Ctrl+D`, `Home` / `End` | Page, half-page, jump to top / bottom |
@@ -58,7 +59,8 @@ A self-contained, single-binary terminal system monitor for Windows, inspired by
 | `y` / `n`, `Esc` | Confirm / cancel a pending kill             |
 
 `wtop` does not capture the mouse, so your terminal's own drag-to-select works for copying a PID or
-process name.
+process name. Press `z` first: Windows Terminal keeps drawing during a selection (unlike the
+classic console's `Select` mode), so the list would otherwise re-sort under the mouse.
 
 ## Usage
 

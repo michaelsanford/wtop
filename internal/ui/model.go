@@ -130,6 +130,13 @@ type Model struct {
 	// helping is set while the key reference overlay is shown.
 	helping bool
 
+	// paused freezes the display so text can be selected and copied: snapshots
+	// keep arriving — so CPU and I/O baselines stay current and resuming shows
+	// live numbers, not an average over the pause — but the newest is parked in
+	// held instead of being shown.
+	paused bool
+	held   *collector.Snapshot
+
 	// interval is the refresh period; see WithInterval.
 	interval time.Duration
 
@@ -257,6 +264,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case snapshotMsg:
 		m.collecting = false
+		if m.paused {
+			s := msg.s
+			m.held = &s
+			return m, tea.Batch(cmds...)
+		}
 		m.snap = msg.s
 		m.refreshRows()
 		m.dropStaleConfirm()
@@ -330,6 +342,14 @@ func (m Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	case key.Matches(msg, m.keys.Help):
 		m.helping = true
+
+	case key.Matches(msg, m.keys.Pause):
+		m.paused = !m.paused
+		if !m.paused && m.held != nil {
+			m.snap, m.held = *m.held, nil
+			m.refreshRows()
+			m.dropStaleConfirm()
+		}
 
 	case key.Matches(msg, m.keys.Tree):
 		m.treeView = !m.treeView
@@ -576,6 +596,14 @@ func (m Model) statusBar() string {
 		hint = fmt.Sprintf("[h] help  [q] quit  [s] %s  [d] inv  [x] kill%s%s%s", sortLabel, gpuHint, ioHint, treeHint)
 	} else {
 		hint = fmt.Sprintf("[h] help  [q] quit  [s] %s  [x] kill", sortLabels[m.sortBy])
+	}
+
+	// Plain text, first, and unmissable: a frozen process list that does not
+	// say so reads as a hung or idle machine.
+	if m.paused {
+		hint = "PAUSED [z] resume  " + hint
+	} else if m.width >= 120 {
+		hint += "  [z] pause"
 	}
 
 	errStr := ""
