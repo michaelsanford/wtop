@@ -19,6 +19,8 @@ env:
   # whether a non-draft PR was promoted deliberately.  Changing one side without
   # the other makes the re-draft guard misfire.
   READY_MARKER: '🚀 **Downstream PR checks passed:**'
+  # The only accounts whose downstream comments are mirrored onto a tracker.
+  VALIDATION_BOTS: '["wingetbot","microsoft-github-policy-service[bot]","azure-pipelines[bot]"]'
 
 jobs:
   close:
@@ -165,7 +167,10 @@ jobs:
             fi
 
             # --- Mirror downstream validation failures ---
-            PR_COMMENTS=$(gh api "repos/${WINGET_REPO}/issues/${PR_NUM}/comments" 2>/dev/null || true)
+            # --paginate: the default page is 30 comments, and a busy PR's later
+            # validation failures were never seen.  --slurp keeps it one JSON array.
+            PR_COMMENTS=$(gh api --paginate --slurp "repos/${WINGET_REPO}/issues/${PR_NUM}/comments" 2>/dev/null \
+              | jq -c 'add // []' || true)
             if [ -n "$PR_COMMENTS" ] && [ "$PR_COMMENTS" != "[]" ]; then
               while read -r comment; do
                 CID=$(echo "$comment" | jq -r '.id')
@@ -185,7 +190,10 @@ jobs:
                 gh issue comment "$NUM" --repo "$REPO" --body "$FAILURE_COMMENT"
                 EXISTING_COMMENTS=$(printf '%s\n%s\n' "$EXISTING_COMMENTS" "$FAILURE_COMMENT")
                 echo "Issue #$NUM: forwarded downstream comment #$CID."
-              done < <(echo "$PR_COMMENTS" | jq -c '.[] | select(.user.type == "Bot" or .user.login == "wingetbot")')
+              # An explicit login allowlist, not user.type == "Bot": anyone can
+              # register a GitHub App and comment on a public winget-pkgs PR.
+              done < <(echo "$PR_COMMENTS" | jq -c --argjson allow "$VALIDATION_BOTS" \
+                '.[] | select(.user.login | IN($allow[]))')
             fi
           done < <(echo "$TRACKERS")
 

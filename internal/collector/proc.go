@@ -63,6 +63,7 @@ func collectProcsFallback() ([]ProcSnapshot, error) {
 				ppid, _ := p.Ppid()
 
 				name, _ := p.Name()
+				name = cleanName(name)
 				if name == "" {
 					results <- ProcSnapshot{PID: p.Pid, PPID: ppid}
 					continue

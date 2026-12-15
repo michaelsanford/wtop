@@ -189,7 +189,7 @@ func queryAllNvidia() []GPUSnapshot {
 		if procNvmlDeviceGetName.Find() == nil {
 			_, _, _ = procNvmlDeviceGetName.Call(dev, uintptr(unsafe.Pointer(&nameBuf[0])), nvmlNameBufSize)
 		}
-		name := windows.ByteSliceToString(nameBuf)
+		name := cleanName(windows.ByteSliceToString(nameBuf))
 
 		var util nvmlUtilization
 		if procNvmlDeviceGetUtilizationRates.Find() == nil {
@@ -329,7 +329,7 @@ func parseNvidiaRow(line string) (GPUSnapshot, bool) {
 		return GPUSnapshot{}, false
 	}
 	snap := GPUSnapshot{
-		Name:        strings.TrimSpace(f[0]),
+		Name:        cleanName(strings.TrimSpace(f[0])),
 		UtilPct:     parseFloat(f[1]),
 		MemUtilPct:  parseFloat(f[2]),
 		MemUsedMiB:  parseUint(f[3]),
@@ -424,7 +424,7 @@ func getDxgiGPUs() ([]GPUSnapshot, error) {
 		if r == 0 {
 			// Skip software adapters (DXGI_ADAPTER_FLAG_SOFTWARE = 2)
 			if desc.Flags&2 == 0 {
-				gpuName := windows.UTF16ToString(desc.Description[:])
+				gpuName := cleanName(windows.UTF16ToString(desc.Description[:]))
 				vramBytes := uint64(desc.DedicatedVideoMemory)
 				// HighPart is signed; formatting it as such would print a negative LUID
 				// that never matches the PDH instance name.
