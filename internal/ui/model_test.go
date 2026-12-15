@@ -181,6 +181,7 @@ func TestStripANSI(t *testing.T) {
 		{"plain", "plain"},
 		{"\x1b[31mred\x1b[0m", "red"},
 		{"\x1b[38;5;229m\x1b[48;5;57mstyled\x1b[m", "styled"},
+
 		{"", ""},
 	}
 	for _, tc := range tests {
@@ -194,7 +195,7 @@ func TestStripANSI(t *testing.T) {
 
 type fixedCollector struct{ s collector.Snapshot }
 
-func (f fixedCollector) Collect() (collector.Snapshot, error) { return f.s, nil }
+func (f fixedCollector) Collect() collector.Snapshot { return f.s }
 
 func viewFixture() collector.Snapshot {
 	procs := make([]collector.ProcSnapshot, 300)
@@ -503,5 +504,74 @@ func TestRotation_SurvivesAnEmptySnapshot(t *testing.T) {
 		if got := mm.View().Content; got == "" {
 			t.Fatal("view collapsed with no sensors present")
 		}
+	}
+}
+
+// --- collection pacing --------------------------------------------------------
+
+// A tick that finds a collect still in flight must not start another: overlapping
+// collects take their CPU and I/O baselines microseconds apart and read as
+// spikes, and can deliver snapshots out of order.
+func TestTick_DoesNotOverlapCollects(t *testing.T) {
+	m := New(fixedCollector{viewFixture()})
+	if m.collecting {
+		t.Fatal("collecting set before the first tick")
+	}
+
+	updated, cmd := m.Update(tickMsg{})
+	mm := updated.(Model)
+	if !mm.collecting {
+		t.Fatal("first tick did not start a collect")
+	}
+	if n := batchLen(cmd); n != 2 {
+		t.Fatalf("first tick issued %d commands, want 2 (tick + collect)", n)
+	}
+
+	updated, cmd = mm.Update(tickMsg{})
+	mm = updated.(Model)
+	if n := batchLen(cmd); n != 1 {
+		t.Fatalf("tick with a collect in flight issued %d commands, want 1 (tick only)", n)
+	}
+
+	updated, _ = mm.Update(snapshotMsg{viewFixture()})
+	mm = updated.(Model)
+	if mm.collecting {
+		t.Fatal("snapshot did not clear the in-flight flag")
+	}
+	updated, cmd = mm.Update(tickMsg{})
+	if !updated.(Model).collecting || batchLen(cmd) != 2 {
+		t.Fatal("tick after a snapshot did not start the next collect")
+	}
+}
+
+// batchLen counts the commands in what Update returned.  A batch is unpacked
+// without running its members; a lone command has to be run to be inspected,
+// which for a tick costs one tick interval.
+func batchLen(cmd tea.Cmd) int {
+	if cmd == nil {
+		return 0
+	}
+	if b, ok := cmd().(tea.BatchMsg); ok {
+		n := 0
+		for _, c := range b {
+			if c != nil {
+				n++
+			}
+		}
+		return n
+	}
+	return 1
+}
+
+// A failed sensor reads as zeros, which looks exactly like an idle machine; the
+// status bar must say which sensor is missing, in plain text.
+func TestStatusBar_ShowsDegradedSensors(t *testing.T) {
+	snap := viewFixture()
+	snap.Degraded = []string{"cpu", "procs"}
+	m := New(fixedCollector{snap})
+	updated, _ := m.Update(tea.WindowSizeMsg{Width: 200, Height: 40})
+	bar := stripANSI(updated.(Model).statusBar())
+	if !strings.Contains(bar, "degraded:cpu,procs") {
+		t.Errorf("status bar %q does not name the degraded sensors", bar)
 	}
 }

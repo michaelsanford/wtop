@@ -31,8 +31,9 @@ A self-contained, single-binary terminal system monitor for Windows, inspired by
 - **Memory** — RAM, commit charge and pagefile bars in GiB via direct Win32 memory status
 - **CPU clock** — the real effective clock including turbo, from the `% Processor Performance` counter against the nominal base clock (a boosting CPU reads well above 100%, so the figure is not clamped)
 - **Battery and power** — AC/battery, charge, time remaining and battery-saver state in the status bar, alongside system uptime. Omitted entirely on desktops with no battery, so nothing is wasted on a machine that has none
+- **Sensor health** — if a sensor cannot be read (CPU, memory or the process table), the status bar says so (degraded:procs) instead of showing zeros that look like an idle machine
 - **GPU** — in-process NVML for NVIDIA GPUs (sub-millisecond, zero subprocess overhead) with DXGI, PDH, and `nvidia-smi` fallbacks; AMD/Intel via PDH
-- **Network** — per-interface send/receive rates in real time via direct `GetIfTable2`; loopback and zero-traffic interfaces are hidden automatically
+- **Network** — per-interface send/receive rates in real time via direct `GetIfTable2`; loopback, zero-traffic and NDIS filter interfaces (the WFP, QoS and Native-WiFi rows Windows lists once per adapter, each repeating its traffic) are hidden automatically
 - **Disk** — per-physical-disk read/write throughput and busy percentage from PDH, plus capacity bars for each fixed volume. Virtual filesystems that masquerade as fixed drives (Google Drive and the like) are filtered out by reconciling against the real physical disks, so you do not get a phantom copy of `C:`
 - **Process list** — high-performance native Windows NT single-syscall collection; flat or htop-style tree view (`t`) with full process hierarchies; sortable by CPU%, memory, PID, name, or disk read/write; kill selected process
 - **Per-process disk I/O** — `DISK R` / `DISK W` columns showing per-process read and write rates (shown when the terminal is 120+ columns wide). The counters come out of the same single system call that already collects the process list, so they cost no extra syscalls

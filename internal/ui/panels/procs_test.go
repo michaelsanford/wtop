@@ -508,9 +508,9 @@ func TestBuildTreeRows_MarkerFollowsTheConnector(t *testing.T) {
 
 func TestBuildTreeRows_Live(t *testing.T) {
 	c := collector.New()
-	snap, err := c.Collect()
-	if err != nil {
-		t.Fatal(err)
+	snap := c.Collect()
+	if len(snap.Degraded) > 0 {
+		t.Fatalf("degraded sensors: %v", snap.Degraded)
 	}
 	rows := BuildTreeRows(snap.Procs, sortCPU, false)
 	t.Logf("Total tree rows: %d", len(rows))

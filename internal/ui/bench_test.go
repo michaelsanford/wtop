@@ -31,7 +31,7 @@ var (
 // possible without touching the OS.
 type benchCollector struct{ snap collector.Snapshot }
 
-func (c benchCollector) Collect() (collector.Snapshot, error) { return c.snap, nil }
+func (c benchCollector) Collect() collector.Snapshot { return c.snap }
 
 // benchProcs mirrors the generator in package panels.  It is duplicated rather
 // than shared because panels' proc() helper is unexported and there is no test

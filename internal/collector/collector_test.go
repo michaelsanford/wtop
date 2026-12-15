@@ -24,7 +24,7 @@ func TestNewCollector(t *testing.T) {
 
 func TestCollect_NoPanic(t *testing.T) {
 	c := New()
-	snap, _ := c.Collect()
+	snap := c.Collect()
 	// Just check it returns a timestamped snapshot without panicking.
 	if snap.CollectedAt.Before(time.Now().Add(-5 * time.Second)) {
 		t.Error("CollectedAt is unexpectedly old")
