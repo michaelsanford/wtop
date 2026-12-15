@@ -3,7 +3,6 @@
 package collector
 
 import (
-	"runtime"
 	"sync"
 	"syscall"
 	"time"
@@ -27,6 +26,8 @@ type cpuTracker struct {
 	prevCores []systemProcessorPerformanceInformationStruct
 	prevTime  time.Time
 	buf       []byte
+	// cur accumulates every processor group's entries for one sample; reused.
+	cur []systemProcessorPerformanceInformationStruct
 }
 
 // cpuInfoSize is the size of one per-core entry.  The processor-performance class
@@ -39,55 +40,117 @@ const cpuInfoSize = int(unsafe.Sizeof(systemProcessorPerformanceInformationStruc
 // keeps the buffer under 200 KB if the kernel ever keeps answering "mismatch".
 const maxCPUBufCores = 4096
 
+// maxGroupCores is the most logical processors one Windows processor group
+// holds.
+const maxGroupCores = 64
+
+var (
+	procNtQuerySystemInformationEx   = modNtdll.NewProc("NtQuerySystemInformationEx")
+	procGetActiveProcessorGroupCount = modKernel32.NewProc("GetActiveProcessorGroupCount")
+)
+
+// The buffer always holds a full group.  Both the legacy and the Ex call answer
+// a buffer too small for the group by silently returning fewer entries, not with
+// STATUS_INFO_LENGTH_MISMATCH, and runtime.NumCPU follows the process affinity
+// mask — so sizing from it undercounted the cores of an affinity-restricted wtop.
 var globalCPUTracker = &cpuTracker{
-	buf: make([]byte, runtime.NumCPU()*cpuInfoSize),
+	buf: make([]byte, maxGroupCores*cpuInfoSize),
 }
 
 func collectCPUNative() (CPUSnapshot, error) {
 	return globalCPUTracker.collect()
 }
 
-func (ct *cpuTracker) collect() (CPUSnapshot, error) {
-	ct.mu.Lock()
-	defer ct.mu.Unlock()
+// activeGroups returns how many processor groups to query, or 0 when the
+// group-aware API is unavailable and the legacy single-group call must be used.
+func activeGroups() int {
+	if procNtQuerySystemInformationEx.Find() != nil || procGetActiveProcessorGroupCount.Find() != nil {
+		return 0
+	}
+	n, _, _ := procGetActiveProcessorGroupCount.Call()
+	return int(n)
+}
 
-	var returnLength uint32
-	buf := ct.buf
-
+// queryGroup fills ct.buf with one processor group's entries and returns how
+// many there are.  group < 0 selects the legacy call, which answers for the
+// calling thread's group only.
+//
+// On a machine with more than 64 logical processors, SystemProcessorPerformance-
+// Information through plain NtQuerySystemInformation reports just one group, so
+// the CPU panel silently showed a fraction of the machine.  The Ex variant takes
+// the group number as its input buffer.
+func (ct *cpuTracker) queryGroup(group int) (int, error) {
 	for {
-		r, _, _ := procNtQuerySystemInformation.Call(
-			uintptr(systemProcessorPerformanceInformation),
-			uintptr(unsafe.Pointer(&buf[0])),
-			uintptr(len(buf)),
-			uintptr(unsafe.Pointer(&returnLength)),
-		)
+		var returnLength uint32
+		var r uintptr
+		if group < 0 {
+			r, _, _ = procNtQuerySystemInformation.Call(
+				uintptr(systemProcessorPerformanceInformation),
+				uintptr(unsafe.Pointer(&ct.buf[0])),
+				uintptr(len(ct.buf)),
+				uintptr(unsafe.Pointer(&returnLength)),
+			)
+		} else {
+			g := uint16(group) //nolint:gosec // G115: group count is a WORD
+			r, _, _ = procNtQuerySystemInformationEx.Call(
+				uintptr(systemProcessorPerformanceInformation),
+				uintptr(unsafe.Pointer(&g)),
+				unsafe.Sizeof(g),
+				uintptr(unsafe.Pointer(&ct.buf[0])),
+				uintptr(len(ct.buf)),
+				uintptr(unsafe.Pointer(&returnLength)),
+			)
+		}
 		if r == 0 {
-			break
+			return int(returnLength) / cpuInfoSize, nil
 		}
 		if r != uintptr(statusInfoLengthMismatch) {
-			return CPUSnapshot{}, syscall.Errno(r)
+			return 0, syscall.Errno(r)
 		}
 		// Trust the kernel's size when it is a whole number of entries;
 		// otherwise double the entry count.  Either way stay on a multiple of
 		// cpuInfoSize, or the next call fails the same way.
-		newSize := 2 * len(buf)
-		if rl := int(returnLength); rl > len(buf) && rl%cpuInfoSize == 0 {
+		newSize := 2 * len(ct.buf)
+		if rl := int(returnLength); rl > len(ct.buf) && rl%cpuInfoSize == 0 {
 			newSize = rl
 		}
 		newSize = (newSize + cpuInfoSize - 1) / cpuInfoSize * cpuInfoSize
 		if newSize > maxCPUBufCores*cpuInfoSize {
-			return CPUSnapshot{}, syscall.Errno(r)
+			return 0, syscall.Errno(r)
 		}
-		buf = make([]byte, newSize)
-		ct.buf = buf
+		ct.buf = make([]byte, newSize)
+	}
+}
+
+func (ct *cpuTracker) collect() (CPUSnapshot, error) {
+	ct.mu.Lock()
+	defer ct.mu.Unlock()
+
+	// One pass per processor group; without the group-aware API, a single pass
+	// of the legacy call (group -1).
+	groups := activeGroups()
+	legacy := groups == 0
+	if legacy {
+		groups = 1
 	}
 
-	numCores := int(returnLength) / cpuInfoSize
+	ct.cur = ct.cur[:0]
+	for g := range groups {
+		if legacy {
+			g = -1
+		}
+		n, err := ct.queryGroup(g)
+		if err != nil {
+			return CPUSnapshot{}, err
+		}
+		ct.cur = append(ct.cur, unsafe.Slice((*systemProcessorPerformanceInformationStruct)(unsafe.Pointer(&ct.buf[0])), n)...)
+	}
+	numCores := len(ct.cur)
 	if numCores == 0 {
 		return CPUSnapshot{}, nil
 	}
 
-	curCores := unsafe.Slice((*systemProcessorPerformanceInformationStruct)(unsafe.Pointer(&buf[0])), numCores)
+	curCores := ct.cur
 	now := time.Now()
 
 	corePcts := make([]float64, numCores)

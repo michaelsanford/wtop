@@ -19,6 +19,12 @@ import (
 	"github.com/michaelsanford/wtop/internal/websearch"
 )
 
+// stripANSI removes the SGR/CSI sequences lipgloss and bubbles/table emit.  It
+// ends a sequence at the first letter, so it is not a general-purpose stripper
+// (an OSC sequence would leak its tail) — but nothing reaching it carries one:
+// lipgloss emits only CSI, and names are cleaned of control characters at the
+// collector.  ansi.Strip was measured as a replacement and cost 2.5x the
+// allocations in extendSelectedRow, which strips every visible line.
 func stripANSI(s string) string {
 	if !strings.Contains(s, "\x1b") {
 		return s
@@ -79,8 +85,6 @@ type tickMsg time.Time
 
 type snapshotMsg struct{ s collector.Snapshot }
 
-type snapshotErrMsg struct{ err error }
-
 type killResultMsg struct {
 	pid int32
 	err error
@@ -90,12 +94,17 @@ type searchResultMsg struct{ err error }
 
 // Model is the root Bubble Tea model.
 type Model struct {
-	snap    collector.Snapshot
-	lastErr error
+	snap collector.Snapshot
+	// collecting is set while a Collect is in flight.  The tick fires every
+	// second regardless, and wtop runs below normal priority, so under load —
+	// exactly when it is being watched — a collect can outlast the interval.
+	// Overlapping collects take their CPU and I/O baselines microseconds apart,
+	// which reads as spikes, and can deliver snapshots out of order.  A tick that
+	// finds one in flight is skipped instead.
+	collecting bool
 	// flash is the outcome of a user action (kill, search), shown in the status
-	// bar for flashTicks ticks.  It is kept apart from lastErr, which every
-	// snapshot clears, because that left action errors on screen for under a
-	// second — or, for a failed kill, not at all.
+	// bar for flashTicks ticks.  It is kept apart from the per-tick degraded
+	// indicator so an action's outcome stays on screen long enough to read.
 	flash      string
 	flashTicks int
 	sortBy     SortField
@@ -142,17 +151,18 @@ func New(coll collector.Collector) Model {
 	}
 
 	if coll != nil {
-		if snap, err := coll.Collect(); err == nil {
-			m.snap = snap
-			m.refreshRows()
-		}
+		m.snap = coll.Collect()
+		m.refreshRows()
 	}
 
 	return m
 }
 
+// Init starts the tick.  New already took the first snapshot synchronously, so
+// the next collect is left to the first tick: one issued here would land
+// milliseconds after New's and turn that sliver of an interval into CPU% noise.
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(collectCmd(m.coll), tick())
+	return tick()
 }
 
 func tick() tea.Cmd {
@@ -163,11 +173,7 @@ func tick() tea.Cmd {
 
 func collectCmd(coll collector.Collector) tea.Cmd {
 	return func() tea.Msg {
-		snap, err := coll.Collect()
-		if err != nil {
-			return snapshotErrMsg{err}
-		}
-		return snapshotMsg{snap}
+		return snapshotMsg{coll.Collect()}
 	}
 }
 
@@ -217,21 +223,22 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.flash = ""
 			}
 		}
-		return m, tea.Batch(append(cmds, collectCmd(m.coll), tick())...)
+		cmds = append(cmds, tick())
+		if !m.collecting && m.coll != nil {
+			m.collecting = true
+			cmds = append(cmds, collectCmd(m.coll))
+		}
+		return m, tea.Batch(cmds...)
 
 	case snapshotMsg:
+		m.collecting = false
 		m.snap = msg.s
-		m.lastErr = nil
 		m.refreshRows()
 		m.dropStaleConfirm()
 		// Recompute table height now that we know the actual core count.
 		cpuH := panels.CPUHeight(len(msg.s.CPU.CorePcts), m.width)
 		m.tableH = computeTableHeight(m.height, cpuH)
 		m.tbl.SetHeight(m.tableH)
-		return m, tea.Batch(cmds...)
-
-	case snapshotErrMsg:
-		m.lastErr = msg.err
 		return m, tea.Batch(cmds...)
 
 	case killResultMsg:
@@ -514,8 +521,8 @@ func (m Model) statusBar() string {
 	}
 
 	errStr := ""
-	if m.lastErr != nil {
-		errStr = "  err:" + m.lastErr.Error()
+	if len(m.snap.Degraded) > 0 {
+		errStr = "  degraded:" + strings.Join(m.snap.Degraded, ",")
 	}
 	if m.flash != "" {
 		errStr += "  " + m.flash

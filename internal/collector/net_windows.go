@@ -17,6 +17,14 @@ var (
 
 const ifTypeSoftwareLoopback = 24
 
+// ifFlagFilterInterface is the FilterInterface bit of
+// MIB_IF_ROW2.InterfaceAndOperStatusFlags.  GetIfTable2 returns a row for every
+// NDIS filter bound to an adapter — "Wi-Fi-WFP Native MAC Layer LightWeight
+// Filter-0000", "…-QoS Packet Scheduler-0000", "…-Native WiFi Filter Driver-0000"
+// — each carrying the parent adapter's own counters, so an unfiltered list
+// showed every adapter three or four times over.
+const ifFlagFilterInterface = 0x02
+
 type mibIfRow2 struct {
 	InterfaceLuid               uint64
 	InterfaceIndex              uint32
@@ -69,9 +77,9 @@ type mibIfTable2 struct {
 }
 
 func collectNetNative(
-	prevBytes map[string][2]uint64,
+	prevBytes map[uint64][2]uint64,
 	prevTime time.Time,
-) ([]NetSnapshot, map[string][2]uint64, time.Time) {
+) ([]NetSnapshot, map[uint64][2]uint64, time.Time) {
 	now := time.Now()
 	var pTable *mibIfTable2
 	r, _, _ := procGetIfTable2.Call(uintptr(unsafe.Pointer(&pTable)))
@@ -85,7 +93,7 @@ func collectNetNative(
 	numEntries := int(pTable.NumEntries)
 	rows := unsafe.Slice(&pTable.Table[0], numEntries)
 
-	newBytes := make(map[string][2]uint64, numEntries)
+	newBytes := make(map[uint64][2]uint64, numEntries)
 	snaps := make([]NetSnapshot, 0, numEntries)
 
 	elapsed := now.Sub(prevTime).Seconds()
@@ -95,7 +103,7 @@ func collectNetNative(
 
 	for i := range rows {
 		row := &rows[i]
-		if row.Type == ifTypeSoftwareLoopback {
+		if row.Type == ifTypeSoftwareLoopback || row.InterfaceAndOperStatusFlags&ifFlagFilterInterface != 0 {
 			continue
 		}
 		if row.InOctets == 0 && row.OutOctets == 0 {
@@ -112,10 +120,13 @@ func collectNetNative(
 		}
 		name = cleanName(name)
 
-		newBytes[name] = [2]uint64{row.OutOctets, row.InOctets}
+		// Keyed by LUID, not name: the Description fallback is not unique
+		// (several "WAN Miniport" rows), and two adapters sharing a key would
+		// difference each other's counters into garbage rates.
+		newBytes[row.InterfaceLuid] = [2]uint64{row.OutOctets, row.InOctets}
 
 		var sentPerSec, recvPerSec float64
-		if prev, ok := prevBytes[name]; ok && !prevTime.IsZero() {
+		if prev, ok := prevBytes[row.InterfaceLuid]; ok && !prevTime.IsZero() {
 			sentPerSec = netRate(row.OutOctets, prev[0], elapsed)
 			recvPerSec = netRate(row.InOctets, prev[1], elapsed)
 		}

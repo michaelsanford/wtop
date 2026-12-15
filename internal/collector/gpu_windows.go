@@ -140,10 +140,10 @@ func getGpuPDH() *gpuPDHQuery {
 // native DXGI/PDH APIs, running both in parallel and merging the results.
 func collectAllGPUs() []GPUSnapshot {
 	nvidiaCh := make(chan []GPUSnapshot, 1)
-	otherCh := make(chan []GPUSnapshot, 1)
+	dxgiCh := make(chan []dxgiAdapter, 1)
 	go func() { nvidiaCh <- queryAllNvidia() }()
-	go func() { otherCh <- queryNonNvidiaGPUs() }()
-	return append(<-nvidiaCh, <-otherCh...)
+	go func() { dxgiCh <- queryDxgiGPUs() }()
+	return mergeGPUs(<-nvidiaCh, <-dxgiCh)
 }
 
 func queryAllNvidia() []GPUSnapshot {
@@ -347,47 +347,26 @@ func parseNvidiaRow(line string) (GPUSnapshot, bool) {
 	return snap, true
 }
 
-func queryNonNvidiaGPUs() []GPUSnapshot {
-	excludeNvidia := false
-	if initNvml() {
-		excludeNvidia = true
-	} else if nvidiaSmiPath() != "" {
-		excludeNvidia = true
-	}
-
-	gpus, err := getDxgiGPUs()
-	if err != nil || len(gpus) == 0 {
+// queryDxgiGPUs enumerates every hardware adapter through DXGI, with 3D-engine
+// utilisation from PDH.  NVIDIA adapters are included; mergeGPUs decides whether
+// the NVIDIA-specific path has them covered.
+func queryDxgiGPUs() []dxgiAdapter {
+	adapters, err := getDxgiGPUs()
+	if err != nil || len(adapters) == 0 {
 		return nil
 	}
 
-	utils := queryGpuUtils()
-	var snaps []GPUSnapshot
-
-	for _, g := range gpus {
-		if excludeNvidia && strings.Contains(strings.ToUpper(g.Name), "NVIDIA") {
-			continue
-		}
-
-		luid := g.PState // We stored the LUID string in PState temporarily
-		var util float64
-		if utils != nil {
+	if utils := queryGpuUtils(); utils != nil {
+		for i := range adapters {
 			// The sum over every process's 3D engine overshoots 100 with sampling
 			// skew and multi-engine adapters.
-			util = min(utils[strings.ToLower(luid)], 100)
+			adapters[i].snap.UtilPct = min(utils[adapters[i].luid], 100)
 		}
-
-		snaps = append(snaps, GPUSnapshot{
-			Name:      g.Name,
-			UtilPct:   util,
-			MemTotMiB: g.MemTotMiB,
-			Source:    GPUSourcePDH,
-		})
 	}
-
-	return snaps
+	return adapters
 }
 
-func getDxgiGPUs() ([]GPUSnapshot, error) {
+func getDxgiGPUs() ([]dxgiAdapter, error) {
 	if procCreateDXGIFactory1.Find() != nil {
 		return nil, fmt.Errorf("CreateDXGIFactory1 not found")
 	}
@@ -409,7 +388,7 @@ func getDxgiGPUs() ([]GPUSnapshot, error) {
 	}
 	defer releaseCOM(factory)
 
-	var gpus []GPUSnapshot
+	var gpus []dxgiAdapter
 	for i := uintptr(0); ; i++ {
 		var adapter unsafe.Pointer
 		// IDXGIFactory1::EnumAdapters1 is vtable index 12
@@ -428,12 +407,17 @@ func getDxgiGPUs() ([]GPUSnapshot, error) {
 				vramBytes := uint64(desc.DedicatedVideoMemory)
 				// HighPart is signed; formatting it as such would print a negative LUID
 				// that never matches the PDH instance name.
+				// Lower-case to match queryGpuUtils, which lower-cases the PDH names.
 				luidStr := fmt.Sprintf("luid_0x%08x_0x%08x", uint32(desc.AdapterLuid.HighPart), desc.AdapterLuid.LowPart) //nolint:gosec // G115: reinterpreting bits
 
-				gpus = append(gpus, GPUSnapshot{
-					Name:      gpuName,
-					MemTotMiB: vramBytes / (1024 * 1024),
-					PState:    luidStr,
+				gpus = append(gpus, dxgiAdapter{
+					snap: GPUSnapshot{
+						Name:      gpuName,
+						MemTotMiB: vramBytes / (1024 * 1024),
+						Source:    GPUSourcePDH,
+					},
+					luid:   luidStr,
+					vendor: desc.VendorId,
 				})
 			}
 		}
@@ -490,7 +474,7 @@ func queryGpuUtils() map[string]float64 {
 	}
 
 	utils := make(map[string]float64)
-	items := (*[1 << 20]pdhFmtCounterValueItemW)(unsafe.Pointer(&buffer[0]))[:itemCount:itemCount]
+	items := unsafe.Slice((*pdhFmtCounterValueItemW)(unsafe.Pointer(&buffer[0])), itemCount)
 	for _, item := range items {
 		if item.FmtValue.CStatus == 0 {
 			name := strings.ToLower(windows.UTF16PtrToString(item.SzName))

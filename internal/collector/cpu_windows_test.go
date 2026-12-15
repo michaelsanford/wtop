@@ -32,3 +32,36 @@ func TestCPUBufferStaysBounded(t *testing.T) {
 		t.Errorf("CorePcts has %d entries, want %d", got, want)
 	}
 }
+
+// The group-aware call must report the same processors as the legacy one for
+// group 0, or single-group machines — nearly all of them — would change
+// behaviour.  Across all groups it must cover every logical processor.
+func TestCPUGroups_MatchLegacyAndCoverAllProcessors(t *testing.T) {
+	if activeGroups() == 0 {
+		t.Skip("NtQuerySystemInformationEx unavailable")
+	}
+	ct := &cpuTracker{buf: make([]byte, maxGroupCores*cpuInfoSize)}
+	legacy, err := ct.queryGroup(-1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g0, err := ct.queryGroup(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if activeGroups() == 1 && legacy != g0 {
+		t.Errorf("group 0 reports %d processors, legacy call %d", g0, legacy)
+	}
+
+	total := 0
+	for g := range activeGroups() {
+		n, err := ct.queryGroup(g)
+		if err != nil {
+			t.Fatalf("group %d: %v", g, err)
+		}
+		total += n
+	}
+	if total < runtime.NumCPU() {
+		t.Errorf("groups cover %d processors, runtime.NumCPU() = %d", total, runtime.NumCPU())
+	}
+}

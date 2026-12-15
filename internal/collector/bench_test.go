@@ -179,6 +179,6 @@ func BenchmarkLive_Collect(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
-		sinkSnap, _ = c.Collect()
+		sinkSnap = c.Collect()
 	}
 }

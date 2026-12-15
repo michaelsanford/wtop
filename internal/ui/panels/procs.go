@@ -2,8 +2,8 @@ package panels
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
+	"strconv"
 
 	"charm.land/bubbles/v2/table"
 	"charm.land/lipgloss/v2"
@@ -119,14 +119,27 @@ func fmtRateCell(bps float64) string {
 	case bps <= 0:
 		return "0"
 	case bps >= 1<<30:
-		return fmt.Sprintf("%.1fG", bps/(1<<30))
+		return fmtFloatUnit(bps/(1<<30), 1, 'G')
 	case bps >= 1<<20:
-		return fmt.Sprintf("%.1fM", bps/(1<<20))
+		return fmtFloatUnit(bps/(1<<20), 1, 'M')
 	case bps >= 1<<10:
-		return fmt.Sprintf("%.1fK", bps/(1<<10))
+		return fmtFloatUnit(bps/(1<<10), 1, 'K')
 	default:
-		return fmt.Sprintf("%.0fB", bps)
+		return fmtFloatUnit(bps, 0, 'B')
 	}
+}
+
+// fmtFloatUnit formats v with prec decimals and a unit suffix in a single
+// allocation; equivalent to fmt.Sprintf("%.*f%c", prec, v, unit).  The process
+// table formats several cells per process every tick, so fmt's reflection and
+// the extra copy were most of the row-building cost.
+func fmtFloatUnit(v float64, prec int, unit byte) string {
+	var buf [24]byte
+	b := strconv.AppendFloat(buf[:0], v, 'f', prec, 64)
+	if unit != 0 {
+		b = append(b, unit)
+	}
+	return string(b)
 }
 
 // procCells renders one process as a row.  Every row carries MaxCols cells,
@@ -136,11 +149,11 @@ func fmtRateCell(bps float64) string {
 // so rows never need rebuilding and can never disagree with the column set.
 func procCells(p collector.ProcSnapshot, name string) table.Row {
 	return table.Row{
-		fmt.Sprintf("%d", p.PID),
+		strconv.FormatInt(int64(p.PID), 10),
 		name,
-		fmt.Sprintf("%.1f", p.CPUPct),
-		fmt.Sprintf("%.1f", p.MemPct),
-		fmt.Sprintf("%.1f", p.MemMB),
+		fmtFloatUnit(p.CPUPct, 1, 0),
+		fmtFloatUnit(float64(p.MemPct), 1, 0),
+		fmtFloatUnit(p.MemMB, 1, 0),
 		fmtRateCell(p.ReadBps),
 		fmtRateCell(p.WriteBps),
 	}

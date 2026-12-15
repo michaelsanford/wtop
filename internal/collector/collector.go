@@ -17,6 +17,11 @@ type Snapshot struct {
 	Volumes     []VolumeSnapshot
 	Host        HostSnapshot
 	Power       PowerSnapshot
+
+	// Degraded names the sensors whose read failed this tick ("cpu", "mem",
+	// "procs").  Their section of the snapshot is zero, which would otherwise be
+	// indistinguishable from an idle machine.  Nil when everything read cleanly.
+	Degraded []string
 }
 
 // CPUSnapshot holds per-core and aggregate CPU utilisation (0–100).
@@ -147,8 +152,12 @@ type ProcSnapshot struct {
 }
 
 // Collector gathers a Snapshot. Implementations are safe for concurrent use.
+//
+// Collect never fails as a whole: a sensor that cannot be read leaves its part
+// of the snapshot zero and is named in Snapshot.Degraded, so one broken counter
+// never blanks the others.
 type Collector interface {
-	Collect() (Snapshot, error)
+	Collect() Snapshot
 }
 
 // Refresh intervals for the sensors that are too slow for the per-tick path.
@@ -162,7 +171,7 @@ const (
 
 type defaultCollector struct {
 	mu           sync.Mutex
-	prevNetBytes map[string][2]uint64 // iface → [sent, recv]
+	prevNetBytes map[uint64][2]uint64 // interface key → [sent, recv]; see collectNetNative
 	prevNetTime  time.Time
 
 	gpus    cachedSensor[[]GPUSnapshot]
@@ -174,7 +183,7 @@ type defaultCollector struct {
 // visible Collect() call returns quickly.
 func New() Collector {
 	c := &defaultCollector{
-		prevNetBytes: make(map[string][2]uint64),
+		prevNetBytes: make(map[uint64][2]uint64),
 	}
 	go c.warmup()
 	return c
@@ -199,12 +208,15 @@ func (c *defaultCollector) warmup() {
 // rule for adding a sensor is that it joins the WaitGroup only if its worst case
 // is bounded and well under a millisecond; anything IOCTL-, WMI- or
 // subprocess-shaped belongs on the cache.
-func (c *defaultCollector) Collect() (Snapshot, error) {
+func (c *defaultCollector) Collect() Snapshot {
 	var (
+		cpuErr   error
+		memErr   error
+		procErr  error
 		cpuSnap  CPUSnapshot
 		memSnap  MemSnapshot
 		netSnap  []NetSnapshot
-		newBytes map[string][2]uint64
+		newBytes map[uint64][2]uint64
 		newTime  time.Time
 		procs    []ProcSnapshot
 		disks    []DiskSnapshot
@@ -216,11 +228,11 @@ func (c *defaultCollector) Collect() (Snapshot, error) {
 	wg.Add(6)
 	go func() {
 		defer wg.Done()
-		cpuSnap, _ = collectCPU()
+		cpuSnap, cpuErr = collectCPU()
 	}()
 	go func() {
 		defer wg.Done()
-		memSnap, _ = collectMem()
+		memSnap, memErr = collectMem()
 	}()
 	go func() {
 		defer wg.Done()
@@ -231,7 +243,7 @@ func (c *defaultCollector) Collect() (Snapshot, error) {
 	}()
 	go func() {
 		defer wg.Done()
-		procs, _ = collectProcs()
+		procs, procErr = collectProcs()
 	}()
 	go func() {
 		defer wg.Done()
@@ -255,6 +267,18 @@ func (c *defaultCollector) Collect() (Snapshot, error) {
 	c.prevNetTime = newTime
 	c.mu.Unlock()
 
+	// Each error is written by its own goroutine and read only after Wait, so
+	// the list needs no lock.
+	var degraded []string
+	for _, s := range [...]struct {
+		name string
+		err  error
+	}{{"cpu", cpuErr}, {"mem", memErr}, {"procs", procErr}} {
+		if s.err != nil {
+			degraded = append(degraded, s.name)
+		}
+	}
+
 	return Snapshot{
 		CollectedAt: time.Now(),
 		CPU:         cpuSnap,
@@ -266,5 +290,6 @@ func (c *defaultCollector) Collect() (Snapshot, error) {
 		Volumes:     reconcileVolumes(disks, volumes),
 		Host:        hostSnap,
 		Power:       powSnap,
-	}, nil
+		Degraded:    degraded,
+	}
 }
