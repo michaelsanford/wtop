@@ -90,7 +90,7 @@ func readCounterArray(h uintptr) map[string]float64 {
 	}
 
 	out := make(map[string]float64, itemCount)
-	items := (*[1 << 20]pdhFmtCounterValueItemW)(unsafe.Pointer(&buf[0]))[:itemCount:itemCount]
+	items := unsafe.Slice((*pdhFmtCounterValueItemW)(unsafe.Pointer(&buf[0])), itemCount)
 	for _, item := range items {
 		if item.FmtValue.CStatus != 0 {
 			continue
