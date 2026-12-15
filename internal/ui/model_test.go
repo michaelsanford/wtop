@@ -513,7 +513,8 @@ func TestRotation_SurvivesAnEmptySnapshot(t *testing.T) {
 // collects take their CPU and I/O baselines microseconds apart and read as
 // spikes, and can deliver snapshots out of order.
 func TestTick_DoesNotOverlapCollects(t *testing.T) {
-	m := New(fixedCollector{viewFixture()})
+	// MinInterval: batchLen has to run a lone tick to inspect it.
+	m := New(fixedCollector{viewFixture()}).WithInterval(MinInterval)
 	if m.collecting {
 		t.Fatal("collecting set before the first tick")
 	}
@@ -546,7 +547,7 @@ func TestTick_DoesNotOverlapCollects(t *testing.T) {
 
 // batchLen counts the commands in what Update returned.  A batch is unpacked
 // without running its members; a lone command has to be run to be inspected,
-// which for a tick costs one tick interval.
+// which for a tick costs one tick interval — hence MinInterval above.
 func batchLen(cmd tea.Cmd) int {
 	if cmd == nil {
 		return 0

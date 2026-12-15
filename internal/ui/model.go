@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"slices"
 	"strconv"
@@ -125,6 +127,19 @@ type Model struct {
 	// auto-repeats it, and each repeat used to open another browser tab.
 	searching bool
 
+	// helping is set while the key reference overlay is shown.
+	helping bool
+
+	// paused freezes the display so text can be selected and copied: snapshots
+	// keep arriving — so CPU and I/O baselines stay current and resuming shows
+	// live numbers, not an average over the pause — but the newest is parked in
+	// held instead of being shown.
+	paused bool
+	held   *collector.Snapshot
+
+	// interval is the refresh period; see WithInterval.
+	interval time.Duration
+
 	coll collector.Collector
 	keys KeyMap
 }
@@ -148,6 +163,7 @@ func New(coll collector.Collector) Model {
 		tbl:      tbl,
 		tableH:   10,
 		sortAsc:  initAsc,
+		interval: DefaultInterval,
 	}
 
 	if coll != nil {
@@ -158,15 +174,30 @@ func New(coll collector.Collector) Model {
 	return m
 }
 
+// DefaultInterval is the refresh period when none is given; MinInterval is the
+// fastest allowed.  Below MinInterval the CPU and I/O deltas cover too little
+// time to mean much, and the collector's own cost starts to show in its output.
+const (
+	DefaultInterval = time.Second
+	MinInterval     = 250 * time.Millisecond
+)
+
+// WithInterval returns m refreshing every d, clamped to at least MinInterval.
+// The cached sensors (GPU, volume capacity) keep their own TTLs regardless.
+func (m Model) WithInterval(d time.Duration) Model {
+	m.interval = max(d, MinInterval)
+	return m
+}
+
 // Init starts the tick.  New already took the first snapshot synchronously, so
 // the next collect is left to the first tick: one issued here would land
 // milliseconds after New's and turn that sliver of an interval into CPU% noise.
 func (m Model) Init() tea.Cmd {
-	return tick()
+	return tick(m.interval)
 }
 
-func tick() tea.Cmd {
-	return tea.Tick(time.Second, func(t time.Time) tea.Msg {
+func tick(d time.Duration) tea.Cmd {
+	return tea.Tick(d, func(t time.Time) tea.Msg {
 		return tickMsg(t)
 	})
 }
@@ -193,9 +224,10 @@ func searchCmd(query string) tea.Cmd {
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmds []tea.Cmd
 
-	// Forward all messages (e.g. mouse scroll, mouse click, native table keys)
-	// to the table component if we are not in a confirmation overlay.
-	if !m.confirming {
+	// Forward every message to the table first so its own navigation keys work.
+	// Not while an overlay is up: the overlay owns the keyboard, and a key that
+	// closes it must not also move the selection underneath.
+	if !m.confirming && !m.helping {
 		var tblCmd tea.Cmd
 		m.tbl, tblCmd = m.tbl.Update(msg)
 		if tblCmd != nil {
@@ -223,7 +255,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.flash = ""
 			}
 		}
-		cmds = append(cmds, tick())
+		cmds = append(cmds, tick(m.interval))
 		if !m.collecting && m.coll != nil {
 			m.collecting = true
 			cmds = append(cmds, collectCmd(m.coll))
@@ -232,6 +264,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case snapshotMsg:
 		m.collecting = false
+		if m.paused {
+			s := msg.s
+			m.held = &s
+			return m, tea.Batch(cmds...)
+		}
 		m.snap = msg.s
 		m.refreshRows()
 		m.dropStaleConfirm()
@@ -243,7 +280,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case killResultMsg:
 		if msg.err != nil {
-			m.setFlash(msg.err.Error())
+			m.setFlash(killErrorText(msg.err))
 		} else {
 			m.setFlash(fmt.Sprintf("killed PID %d", msg.pid))
 		}
@@ -261,11 +298,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// KeyPressMsg rather than the KeyMsg interface: v2 also delivers key
 	// releases, and matching both would run every action twice per keystroke.
 	case tea.KeyPressMsg:
+		// ctrl+c quits from anywhere, overlays included.  [q] deliberately does
+		// not: on the kill prompt it sits next to [n], and on the help screen
+		// "any key closes this" should not include quitting.
+		if msg.String() == "ctrl+c" {
+			return m, tea.Quit
+		}
 		var newModel tea.Model
 		var keyCmd tea.Cmd
-		if m.confirming {
+		switch {
+		case m.helping:
+			m.helping = false
+			newModel = m
+		case m.confirming:
 			newModel, keyCmd = m.handleConfirmKey(msg)
-		} else {
+		default:
 			newModel, keyCmd = m.handleNormalKey(msg)
 		}
 		resModel := newModel.(Model)
@@ -292,6 +339,17 @@ func (m Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.sortAsc = sortDefaultAsc[m.sortBy]
 		m.tbl.SetColumns(panels.BuildColumns(m.width, panels.SortColFor(int(m.sortBy)), m.sortAsc))
 		m.refreshRows()
+
+	case key.Matches(msg, m.keys.Help):
+		m.helping = true
+
+	case key.Matches(msg, m.keys.Pause):
+		m.paused = !m.paused
+		if !m.paused && m.held != nil {
+			m.snap, m.held = *m.held, nil
+			m.refreshRows()
+			m.dropStaleConfirm()
+		}
 
 	case key.Matches(msg, m.keys.Tree):
 		m.treeView = !m.treeView
@@ -373,6 +431,17 @@ func (m *Model) dropStaleConfirm() {
 	m.setFlash(fmt.Sprintf("PID %d exited; kill cancelled", m.confirm.pid))
 }
 
+// killErrorText turns a failed kill into something the user can act on.  The
+// raw "open process 1234: Access is denied." says what failed but not what to do
+// about it.  ERROR_ACCESS_DENIED satisfies fs.ErrPermission through
+// syscall.Errno.Is on Windows, so this needs no platform split.
+func killErrorText(err error) string {
+	if errors.Is(err, fs.ErrPermission) {
+		return "kill: access denied (protected process, or run wtop elevated)"
+	}
+	return err.Error()
+}
+
 // flashDuration is how many ticks an action message stays in the status bar.
 const flashDuration = 5
 
@@ -415,12 +484,14 @@ func (m Model) handleConfirmKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 }
 
 // View declares the frame and the terminal modes it needs.  The alternate screen
-// and cell-motion mouse capture used to be tea.WithAltScreen and
-// tea.WithMouseCellMotion on the program; v2 takes them from every View instead.
+// used to be tea.WithAltScreen on the program; v2 takes it from every View.
+//
+// Mouse capture is deliberately off.  Nothing consumes mouse events —
+// bubbles/table has no mouse handling — so capturing them only stopped the
+// terminal's own drag-to-select, which is how a PID or name gets copied.
 func (m Model) View() tea.View {
 	v := tea.NewView(m.render())
 	v.AltScreen = true
-	v.MouseMode = tea.MouseModeCellMotion
 	return v
 }
 
@@ -430,7 +501,10 @@ func (m Model) render() string {
 	if m.width == 0 {
 		return "Initialising…"
 	}
-	// The overlay replaces the whole screen, so render nothing beneath it.
+	// The overlays replace the whole screen, so render nothing beneath them.
+	if m.helping {
+		return renderHelpOverlay(m.keys, m.width, m.height)
+	}
 	if m.confirming {
 		return renderConfirmOverlay(m.confirm, m.width, m.height)
 	}
@@ -512,12 +586,24 @@ func (m Model) statusBar() string {
 	}
 
 	var hint string
+	// [h] is in every tier: it is the way to everything a tier leaves out.  It
+	// took the place of "[↑↓/jk] scroll" in the wide tier — arrow keys need no
+	// hint, and the help lists j/k — because at 100 columns the extra cells pushed
+	// the never-dropped version off the right of the bar.
 	if m.width >= 90 {
-		hint = fmt.Sprintf("[q] quit  [↑↓/jk] scroll  [s] %s  [d] invert  [x] kill%s%s%s%s", sortLabel, gpuHint, ioHint, treeHint, searchHint)
+		hint = fmt.Sprintf("[h] help  [q] quit  [s] %s  [d] invert  [x] kill%s%s%s%s", sortLabel, gpuHint, ioHint, treeHint, searchHint)
 	} else if m.width >= 70 {
-		hint = fmt.Sprintf("[q] quit  [s] %s  [d] inv  [x] kill%s%s%s", sortLabel, gpuHint, ioHint, treeHint)
+		hint = fmt.Sprintf("[h] help  [q] quit  [s] %s  [d] inv  [x] kill%s%s%s", sortLabel, gpuHint, ioHint, treeHint)
 	} else {
-		hint = fmt.Sprintf("[q] quit  [s] %s  [x] kill", sortLabels[m.sortBy])
+		hint = fmt.Sprintf("[h] help  [q] quit  [s] %s  [x] kill", sortLabels[m.sortBy])
+	}
+
+	// Plain text, first, and unmissable: a frozen process list that does not
+	// say so reads as a hung or idle machine.
+	if m.paused {
+		hint = "PAUSED [z] resume  " + hint
+	} else if m.width >= 120 {
+		hint += "  [z] pause"
 	}
 
 	errStr := ""
