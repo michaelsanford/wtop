@@ -218,7 +218,8 @@ func (pt *procTracker) collect() ([]ProcSnapshot, error) {
 		if same && prev.name != "" {
 			name = prev.name
 		} else if procInfo.ImageName.Length > 0 && procInfo.ImageName.Buffer != nil {
-			name = windows.UTF16ToString(unsafe.Slice(procInfo.ImageName.Buffer, procInfo.ImageName.Length/2))
+			// Cleaned once here and cached in procSample for the process's lifetime.
+			name = cleanName(windows.UTF16ToString(unsafe.Slice(procInfo.ImageName.Buffer, procInfo.ImageName.Length/2)))
 		} else if pid == 0 {
 			name = "System Idle Process"
 		} else if pid == 4 {

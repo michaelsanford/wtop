@@ -110,6 +110,7 @@ func collectNetNative(
 		} else {
 			continue
 		}
+		name = cleanName(name)
 
 		newBytes[name] = [2]uint64{row.OutOctets, row.InOctets}
 

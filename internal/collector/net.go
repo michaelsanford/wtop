@@ -32,6 +32,7 @@ func collectNetFallback(
 	}
 
 	for _, c := range counters {
+		c.Name = cleanName(c.Name)
 		newBytes[c.Name] = [2]uint64{c.BytesSent, c.BytesRecv}
 
 		var sentPerSec, recvPerSec float64
